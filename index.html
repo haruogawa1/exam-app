@@ -86,7 +86,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.1 全年度シート連携</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.2 全年度シート連携</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -440,8 +440,8 @@
           <span id="catalog-count-badge" class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold self-start sm:self-auto">表示中: 0 問</span>
         </div>
 
-        <!-- Search, Year & Subject Filter -->
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <!-- Search, Year, Subject & Status Filter -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div class="sm:col-span-2">
             <input type="text" id="catalog-search" oninput="renderCatalogTable()" placeholder="問題番号・質問文・単元キーワードで検索..." class="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition" />
           </div>
@@ -453,6 +453,15 @@
           <div>
             <select id="catalog-subject-filter" onchange="renderCatalogTable()" class="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500 transition">
               <option value="all">すべての教科</option>
+            </select>
+          </div>
+          <div>
+            <select id="catalog-status-filter" onchange="renderCatalogTable()" class="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500 transition">
+              <option value="all">すべての状態</option>
+              <option value="unanswered">未回答</option>
+              <option value="answered">回答済</option>
+              <option value="review">回答済（要復習）</option>
+              <option value="mastered">回答済（習得済）</option>
             </select>
           </div>
         </div>
@@ -1665,12 +1674,22 @@
       const keyword = (document.getElementById('catalog-search')?.value || '').trim().toLowerCase();
       const yearFilter = document.getElementById('catalog-year-filter')?.value || 'all';
       const subjFilter = document.getElementById('catalog-subject-filter')?.value || 'all';
+      const statusFilter = document.getElementById('catalog-status-filter')?.value || 'all';
 
       const subjectOrder = ['国語', '数学', '英語', '理科', '社会'];
 
       const filtered = questions.filter(q => {
         if (yearFilter !== 'all' && q.year !== yearFilter) return false;
         if (subjFilter !== 'all' && q.subject !== subjFilter) return false;
+        if (statusFilter !== 'all') {
+          const p = progressMap[q.id];
+          const answered = !!(p && p.attempts > 0);
+          const needsReview = answered && (!p.lastCorrect || p.correct < p.attempts);
+          if (statusFilter === 'unanswered' && answered) return false;
+          if (statusFilter === 'answered' && !answered) return false;
+          if (statusFilter === 'review' && !needsReview) return false;
+          if (statusFilter === 'mastered' && !(answered && !needsReview)) return false;
+        }
         if (keyword) {
           const hay = `${q.id} ${q.year} ${q.subject} ${q.unit} ${q.question}`.toLowerCase();
           if (!hay.includes(keyword)) return false;
