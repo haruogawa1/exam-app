@@ -86,7 +86,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.2 全年度シート連携</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.3 全年度シート連携</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -539,7 +539,8 @@
 
     let sessionQueue = [];
     let sessionIndex = 0;
-    let sessionAnswered = {}; // { [idx]: { userAnswer, isCorrect } }
+    let sessionAnswered = {}; // { [idx]: { userAnswer, isCorrect, selected? } }
+    let currentSelection = []; // 複数選択・並べかえ問題で選択中の選択肢（タップ順）
 
     let radarChartInstance = null;
     let barChartInstance = null;
@@ -1424,14 +1425,38 @@
         optionsArea.classList.remove('hidden');
         inputArea.classList.add('hidden');
         const labels = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク'];
+        const answerInfo = getAnswerMode(q);
+        const isMultiMode = !priorRecord && (answerInfo.mode === 'multi' || answerInfo.mode === 'order');
+        if (!priorRecord) currentSelection = [];
+
+        if (answerInfo.mode === 'multi' || answerInfo.mode === 'order') {
+          const hint = document.createElement('div');
+          hint.className = 'text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-2.5';
+          hint.textContent = answerInfo.mode === 'order'
+            ? '📌 並べかえ問題：語句を正しい順序でタップし、「回答する」を押してください。'
+            : '📌 複数選択問題：当てはまるものをすべて選んで、「回答する」を押してください。';
+          optionsArea.appendChild(hint);
+        }
+
         opts.forEach((optText, idx) => {
           const btn = document.createElement('button');
           btn.type = 'button';
           let btnStyle = 'w-full text-left p-4 rounded-xl border-2 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-start gap-3 bg-white';
           if (priorRecord) {
             btn.disabled = true;
-            const isCorrectOpt = normalizeAnswer(optText) === normalizeAnswer(q.answer);
-            const isChosenOpt = normalizeAnswer(optText) === normalizeAnswer(priorRecord.userAnswer);
+            let isCorrectOpt, isChosenOpt;
+            if (priorRecord.selected) {
+              if (answerInfo.mode === 'order') {
+                isCorrectOpt = priorRecord.isCorrect && priorRecord.selected.includes(optText);
+                isChosenOpt = false;
+              } else {
+                isCorrectOpt = (answerInfo.correctOptions || []).includes(optText);
+                isChosenOpt = priorRecord.selected.includes(optText);
+              }
+            } else {
+              isCorrectOpt = normalizeAnswer(optText) === normalizeAnswer(q.answer);
+              isChosenOpt = normalizeAnswer(optText) === normalizeAnswer(priorRecord.userAnswer);
+            }
             if (isCorrectOpt) {
               btnStyle = 'w-full text-left p-4 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-emerald-950 flex items-start gap-3';
             } else if (isChosenOpt && !priorRecord.isCorrect) {
@@ -1441,7 +1466,6 @@
             }
           }
           btn.className = btnStyle;
-          btn.onclick = () => handleOptionSelect(optText);
 
           const tag = document.createElement('span');
           tag.className = 'w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5';
@@ -1453,8 +1477,31 @@
 
           btn.appendChild(tag);
           btn.appendChild(body);
+
+          if (isMultiMode) {
+            btn.dataset.opt = optText;
+            btn.dataset.label = labels[idx] || String(idx + 1);
+            tag.dataset.tag = '1';
+            btn.onclick = () => toggleMultiOption(optText);
+          } else {
+            btn.onclick = () => handleOptionSelect(optText);
+          }
           optionsArea.appendChild(btn);
         });
+
+        if (isMultiMode) {
+          const bar = document.createElement('div');
+          bar.className = 'space-y-2 pt-1';
+          bar.innerHTML = `
+            <div id="q-selection-preview" class="text-sm font-semibold text-indigo-700 bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-2.5">まだ選んでいません</div>
+            <div class="flex gap-2">
+              <button type="button" id="btn-clear-selection" class="px-4 py-2.5 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 transition bg-white">選び直す</button>
+              <button type="button" id="btn-submit-multi" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-500 transition opacity-40" disabled>回答する</button>
+            </div>`;
+          optionsArea.appendChild(bar);
+          document.getElementById('btn-clear-selection').onclick = clearSelection;
+          document.getElementById('btn-submit-multi').onclick = submitMultiAnswer;
+        }
       } else {
         optionsArea.classList.add('hidden');
         inputArea.classList.remove('hidden');
@@ -1492,6 +1539,152 @@
         .toLowerCase();
     }
 
+    // -------------------------------------------------------------------
+    // 複数選択・並べかえ問題の判定と回答処理
+    // （正解が単一の選択肢と一致しない問題を、データ形式から自動判定する）
+    // -------------------------------------------------------------------
+    const OPTION_LABELS = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク'];
+    const OPTION_BTN_DEFAULT = 'w-full text-left p-4 rounded-xl border-2 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-start gap-3 bg-white';
+    const OPTION_BTN_SELECTED = 'w-full text-left p-4 rounded-xl border-2 border-indigo-500 bg-indigo-50 text-indigo-950 flex items-start gap-3 shadow-sm';
+    const OPTION_TAG_DEFAULT = 'w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5';
+    const OPTION_TAG_SELECTED = 'w-7 h-7 rounded-lg bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5';
+
+    function optionSymbol(optText, idx) {
+      const m = String(optText || '').match(/^([ア-ヶ]|[IVX]{1,4})[\s　]/);
+      return m ? m[1] : (OPTION_LABELS[idx] || String(idx + 1));
+    }
+
+    function segmentAnswerIntoOptions(ans, opts) {
+      let rest = normalizeAnswer(ans);
+      if (!rest) return null;
+      const sorted = [...opts].sort((a, b) => normalizeAnswer(b).length - normalizeAnswer(a).length);
+      const parts = [];
+      const used = new Set();
+      while (rest.length > 0) {
+        rest = rest.replace(/^[、,，.]+/, '');
+        if (!rest) break;
+        let hit = null;
+        for (const o of sorted) {
+          const no = normalizeAnswer(o);
+          if (no && rest.startsWith(no)) { hit = o; break; }
+        }
+        if (!hit || used.has(hit)) return null;
+        used.add(hit);
+        parts.push(hit);
+        rest = rest.slice(normalizeAnswer(hit).length);
+      }
+      if (parts.length < 2) return null;
+      return { parts, usesAllShort: parts.length === opts.length && opts.every(o => String(o).trim().length <= 20) };
+    }
+
+    function getAnswerMode(q) {
+      const opts = (q.options || []).filter(o => o && o.trim() !== '');
+      if (opts.length === 0) return { mode: 'text' };
+      const ans = String(q.answer || '').trim();
+      if (opts.some(o => normalizeAnswer(o) === normalizeAnswer(ans))) return { mode: 'single' };
+
+      // (a) かな符号・ローマ数字の複数選択（例: 「エ、カ」「IV，V」）
+      const tokens = ans.split(/[、,，]/).map(s => s.trim()).filter(Boolean);
+      if (tokens.length >= 2) {
+        const symbols = opts.map((o, i) => optionSymbol(o, i));
+        if (tokens.every(t => symbols.includes(t))) {
+          const correct = opts.filter((o, i) => tokens.includes(symbols[i]));
+          return { mode: 'multi', correctOptions: correct, correctSymbols: tokens };
+        }
+      }
+
+      // (b) 文単位の複数選択 / 語句の並べかえ（正解文を選択肢の連結として復元）
+      const seg = segmentAnswerIntoOptions(ans, opts);
+      if (seg) {
+        if (/並べかえ|並べ替え/.test(q.question || '') || seg.usesAllShort) {
+          return { mode: 'order', correctOptions: seg.parts, correctSequence: seg.parts, correctSymbols: null };
+        }
+        return { mode: 'multi', correctOptions: seg.parts, correctSymbols: null };
+      }
+      return { mode: 'single' };
+    }
+
+    function toggleMultiOption(optText) {
+      if (sessionAnswered[sessionIndex]) return;
+      const i = currentSelection.indexOf(optText);
+      if (i >= 0) currentSelection.splice(i, 1);
+      else currentSelection.push(optText);
+      refreshSelectionUI();
+    }
+
+    function clearSelection() {
+      if (sessionAnswered[sessionIndex]) return;
+      currentSelection = [];
+      refreshSelectionUI();
+    }
+
+    function refreshSelectionUI() {
+      const q = sessionQueue[sessionIndex];
+      if (!q) return;
+      const info = getAnswerMode(q);
+      const opts = (q.options || []).filter(o => o && o.trim() !== '');
+      document.querySelectorAll('#q-options-area [data-opt]').forEach(btn => {
+        const pos = currentSelection.indexOf(btn.dataset.opt);
+        const tag = btn.querySelector('[data-tag]');
+        if (pos >= 0) {
+          btn.className = OPTION_BTN_SELECTED;
+          if (tag) {
+            tag.className = OPTION_TAG_SELECTED;
+            tag.textContent = info.mode === 'order' ? String(pos + 1) : '✓';
+          }
+        } else {
+          btn.className = OPTION_BTN_DEFAULT;
+          if (tag) {
+            tag.className = OPTION_TAG_DEFAULT;
+            tag.textContent = btn.dataset.label;
+          }
+        }
+      });
+      const preview = document.getElementById('q-selection-preview');
+      if (preview) {
+        if (currentSelection.length === 0) {
+          preview.textContent = 'まだ選んでいません';
+        } else if (info.mode === 'order') {
+          preview.textContent = '並べた語句：' + currentSelection.join(' ');
+        } else if (info.correctSymbols) {
+          preview.textContent = '選択中：' + currentSelection.map(o => optionSymbol(o, opts.indexOf(o))).join('、');
+        } else {
+          preview.textContent = '選択中：' + currentSelection.length + ' 件';
+        }
+      }
+      const submit = document.getElementById('btn-submit-multi');
+      if (submit) {
+        const need = info.mode === 'order' ? opts.length : 1;
+        submit.disabled = currentSelection.length < need;
+        submit.classList.toggle('opacity-40', submit.disabled);
+      }
+    }
+
+    function submitMultiAnswer() {
+      if (sessionAnswered[sessionIndex]) return;
+      const q = sessionQueue[sessionIndex];
+      const info = getAnswerMode(q);
+      const opts = (q.options || []).filter(o => o && o.trim() !== '');
+      let isCorrect = false;
+      let userAnswer = '';
+      if (info.mode === 'order') {
+        isCorrect = normalizeAnswer(currentSelection.join(' ')) === normalizeAnswer(q.answer);
+        userAnswer = currentSelection.join(' ');
+      } else if (info.correctSymbols) {
+        const sel = currentSelection.map(o => optionSymbol(o, opts.indexOf(o))).sort();
+        const corr = [...info.correctSymbols].sort();
+        isCorrect = sel.length === corr.length && sel.every((s, i) => s === corr[i]);
+        userAnswer = currentSelection.map(o => optionSymbol(o, opts.indexOf(o))).join('、');
+      } else {
+        const sel = currentSelection.map(o => normalizeAnswer(o)).sort();
+        const corr = (info.correctOptions || []).map(o => normalizeAnswer(o)).sort();
+        isCorrect = sel.length === corr.length && sel.every((s, i) => s === corr[i]);
+        userAnswer = currentSelection.join(' / ');
+      }
+      recordAttempt(q, userAnswer, isCorrect, [...currentSelection]);
+      renderCurrentQuestion();
+    }
+
     function handleOptionSelect(selectedText) {
       if (sessionAnswered[sessionIndex]) return;
       const q = sessionQueue[sessionIndex];
@@ -1514,8 +1707,8 @@
       renderCurrentQuestion();
     }
 
-    function recordAttempt(q, userAnswer, isCorrect) {
-      sessionAnswered[sessionIndex] = { userAnswer, isCorrect };
+    function recordAttempt(q, userAnswer, isCorrect, selected) {
+      sessionAnswered[sessionIndex] = { userAnswer, isCorrect, selected: selected || null };
 
       if (!progressMap[q.id]) {
         progressMap[q.id] = { attempts: 0, correct: 0, lastCorrect: false };
