@@ -79,6 +79,14 @@
       user-select: none;
     }
     #board-canvas { transform-origin: 0 0; }
+    #board-panel { touch-action: manipulation; }
+    /* ボード表示中はページ全体で文字選択・長押しメニューを禁止（= の2画目などが
+       ダブルタップ判定されて問題文が選択されるのを防ぐ） */
+    body.board-open, body.board-open * {
+      -webkit-touch-callout: none !important;
+      -webkit-user-select: none !important;
+      user-select: none !important;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
@@ -93,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.0 全年度シート連携</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.1 全年度シート連携</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -1737,6 +1745,7 @@
       const willOpen = panel.classList.contains('hidden');
       panel.classList.toggle('hidden', !willOpen);
       panel.classList.toggle('flex', willOpen);
+      document.body.classList.toggle('board-open', willOpen);
       if (willOpen) {
         setBoardToolUI();
         requestAnimationFrame(boardResize);
@@ -1749,8 +1758,12 @@
       const canvas = document.getElementById('board-canvas');
       if (!canvas) return;
       canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      canvas.addEventListener('dblclick', (ev) => ev.preventDefault());
       const panel = document.getElementById('board-panel');
-      if (panel) panel.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      if (panel) {
+        panel.addEventListener('contextmenu', (ev) => ev.preventDefault());
+        panel.addEventListener('dblclick', (ev) => ev.preventDefault());
+      }
       const pos = (ev) => {
         const r = canvas.getBoundingClientRect();
         return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
@@ -1790,7 +1803,7 @@
           const pts = [...boardPointers.values()];
           const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           const mid = wrapPos({ clientX: (pts[0].x + pts[1].x) / 2, clientY: (pts[0].y + pts[1].y) / 2 });
-          const s = Math.min(4, Math.max(1, boardPinch.scale * dist / boardPinch.dist));
+          const s = Math.min(4, Math.max(0.25, boardPinch.scale * dist / boardPinch.dist));
           boardView.scale = s;
           boardView.tx = mid[0] - s * boardPinch.px;
           boardView.ty = mid[1] - s * boardPinch.py;
@@ -1905,10 +1918,13 @@
     function boardClampView() {
       const wrap = document.getElementById('board-wrap');
       if (!wrap) return;
-      const w = wrap.clientWidth, h = wrap.clientHeight, s = boardView.scale;
-      if (s <= 1) { boardView.scale = 1; boardView.tx = 0; boardView.ty = 0; return; }
-      boardView.tx = Math.min(0, Math.max(w - s * w, boardView.tx));
-      boardView.ty = Math.min(0, Math.max(h - s * h, boardView.ty));
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      boardView.scale = Math.min(4, Math.max(0.25, boardView.scale));
+      const s = boardView.scale;
+      const loX = Math.min(0, w - s * w), hiX = Math.max(0, w - s * w);
+      const loY = Math.min(0, h - s * h), hiY = Math.max(0, h - s * h);
+      boardView.tx = Math.min(hiX, Math.max(loX, boardView.tx));
+      boardView.ty = Math.min(hiY, Math.max(loY, boardView.ty));
     }
 
     function boardZoomStep(dir) {
@@ -1916,7 +1932,7 @@
       if (!wrap) return;
       const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
       const s0 = boardView.scale;
-      const s1 = Math.min(4, Math.max(1, s0 * (dir > 0 ? 1.25 : 0.8)));
+      const s1 = Math.min(4, Math.max(0.25, s0 * (dir > 0 ? 1.25 : 0.8)));
       boardView.tx = cx - (s1 / s0) * (cx - boardView.tx);
       boardView.ty = cy - (s1 / s0) * (cy - boardView.ty);
       boardView.scale = s1;
