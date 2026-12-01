@@ -72,6 +72,13 @@
     .md-table td:last-child {
       border-right: none;
     }
+      /* ホワイトボード: 長押しでの文字選択・コピー/読み上げメニューを禁止 */
+    #board-panel, #board-canvas {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #board-canvas { transform-origin: 0 0; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
@@ -86,7 +93,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.8 全年度シート連携</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.0 全年度シート連携</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -122,12 +129,17 @@
       <button type="button" id="board-eraser" onclick="setBoardEraser()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">消しゴム</button>
       <button type="button" onclick="boardUndo()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">↩ 戻す</button>
       <button type="button" onclick="boardClear()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">全消去</button>
+      <span class="flex items-center gap-1 ml-1">
+        <button type="button" onclick="boardZoomStep(-1)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">− 縮小</button>
+        <button type="button" id="board-zoom-label" onclick="boardZoomReset()" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">100%</button>
+        <button type="button" onclick="boardZoomStep(1)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">＋ 拡大</button>
+      </span>
       <button type="button" onclick="toggleBoard()" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-700 text-white text-xs font-bold">閉じる</button>
     </div>
-    <div id="board-wrap" class="relative flex-1">
+    <div id="board-wrap" class="relative flex-1 overflow-hidden">
       <canvas id="board-canvas" class="absolute inset-0 w-full h-full block" style="touch-action:none; background-color:#ffffff; background-image:linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px); background-size:28px 28px;"></canvas>
     </div>
-    <p class="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">指・ペン・マウスで自由に書けます。メモはこの画面を開いている間だけ保持されます。</p>
+    <p class="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">指・ペン・マウスで自由に書けます。2本指のピンチで拡大・縮小、拡大中は2本指でドラッグして移動できます。メモはこの画面を開いている間だけ保持されます。</p>
   </div>
 
   <!-- Confirmation Modal -->
@@ -1230,6 +1242,13 @@
     // -----------------------------------------------------------------------
     // 5. SMART LEARNING MODE & PRACTICE MENU
     // -----------------------------------------------------------------------
+    // 要復習の定義: 回答済みで、最後の回答が不正解の問題。
+    // 旧定義（正答数 < 回答数）は一度でも間違えると二度と外れなかったため、
+    // 解き直して正解すれば「習得済」に移るこの定義に変更した。
+    function isReviewProgress(p) {
+      return !!p && p.attempts > 0 && !p.lastCorrect;
+    }
+
     function getSmartMixedPool() {
       const reviewList = [];
       const unansweredList = [];
@@ -1238,7 +1257,7 @@
         const p = progressMap[q.id];
         if (!p || p.attempts === 0) {
           unansweredList.push(q);
-        } else if (!p.lastCorrect || p.correct < p.attempts) {
+        } else if (isReviewProgress(p)) {
           reviewList.push(q);
         }
       });
@@ -1338,7 +1357,14 @@
       } else {
         const withReview = shuffleArray(groups.filter(g => g.some(q => reviewSet.has(q.id))));
         const rest = shuffleArray(groups.filter(g => !g.some(q => reviewSet.has(q.id))));
-        ordered = [...withReview, ...rest];
+        // 復習の大問と未回答の大問を交互に並べる（復習ばかり先に出て
+        // 未回答がいつまでも出てこない、という偏りを防ぐ）
+        ordered = [];
+        const maxLen = Math.max(withReview.length, rest.length);
+        for (let i = 0; i < maxLen; i++) {
+          if (i < withReview.length) ordered.push(withReview[i]);
+          if (i < rest.length) ordered.push(rest[i]);
+        }
       }
 
       const limit = limitVal === 'all' ? Infinity : (parseInt(limitVal, 10) || 10);
@@ -1444,7 +1470,7 @@
       if (!p || p.attempts === 0) {
         statusBadge.textContent = '🆕 未回答';
         statusBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-50 text-sky-700';
-      } else if (!p.lastCorrect || p.correct < p.attempts) {
+      } else if (isReviewProgress(p)) {
         statusBadge.textContent = `🔥 要復習 (正答 ${p.correct}/${p.attempts})`;
         statusBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700';
       } else {
@@ -1700,6 +1726,9 @@
     let boardColor = '#1e293b';
     let boardEraserOn = false;
     let boardInited = false;
+    let boardView = { scale: 1, tx: 0, ty: 0 };
+    let boardPointers = new Map();
+    let boardPinch = null;
 
     function toggleBoard() {
       const panel = document.getElementById('board-panel');
@@ -1719,23 +1748,66 @@
       boardInited = true;
       const canvas = document.getElementById('board-canvas');
       if (!canvas) return;
+      canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      const panel = document.getElementById('board-panel');
+      if (panel) panel.addEventListener('contextmenu', (ev) => ev.preventDefault());
       const pos = (ev) => {
         const r = canvas.getBoundingClientRect();
         return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
       };
+      const wrapPos = (ev) => {
+        const wrap = document.getElementById('board-wrap');
+        const r = wrap.getBoundingClientRect();
+        return [ev.clientX - r.left, ev.clientY - r.top];
+      };
       canvas.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
-        boardCurrent = { color: boardColor, width: boardEraserOn ? 14 : 3, eraser: boardEraserOn, points: [pos(ev)] };
-        boardRedraw();
+        boardPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (boardPointers.size === 2) {
+          boardCurrent = null;
+          boardRedraw();
+          const pts = [...boardPointers.values()];
+          const mid = wrapPos({ clientX: (pts[0].x + pts[1].x) / 2, clientY: (pts[0].y + pts[1].y) / 2 });
+          boardPinch = {
+            dist: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+            scale: boardView.scale,
+            px: (mid[0] - boardView.tx) / boardView.scale,
+            py: (mid[1] - boardView.ty) / boardView.scale
+          };
+          return;
+        }
+        if (boardPointers.size === 1) {
+          boardCurrent = { color: boardColor, width: boardEraserOn ? 14 : 3, eraser: boardEraserOn, points: [pos(ev)] };
+          boardRedraw();
+        }
       });
       canvas.addEventListener('pointermove', (ev) => {
+        if (!boardPointers.has(ev.pointerId)) return;
+        boardPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (boardPinch && boardPointers.size === 2) {
+          ev.preventDefault();
+          const pts = [...boardPointers.values()];
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          const mid = wrapPos({ clientX: (pts[0].x + pts[1].x) / 2, clientY: (pts[0].y + pts[1].y) / 2 });
+          const s = Math.min(4, Math.max(1, boardPinch.scale * dist / boardPinch.dist));
+          boardView.scale = s;
+          boardView.tx = mid[0] - s * boardPinch.px;
+          boardView.ty = mid[1] - s * boardPinch.py;
+          boardClampView();
+          boardApplyView();
+          return;
+        }
         if (!boardCurrent) return;
         const evs = (typeof ev.getCoalescedEvents === 'function') ? ev.getCoalescedEvents() : [ev];
         for (const e2 of evs) boardCurrent.points.push(pos(e2));
         boardRedraw();
       });
-      const finish = () => {
+      const finish = (ev) => {
+        const wasPinch = !!boardPinch;
+        boardPointers.delete(ev.pointerId);
+        if (boardPointers.size < 2) boardPinch = null;
+        if (wasPinch) return;
         if (boardCurrent) { boardStrokes.push(boardCurrent); boardCurrent = null; boardRedraw(); }
       };
       canvas.addEventListener('pointerup', finish);
@@ -1755,6 +1827,8 @@
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
+      boardClampView();
+      boardApplyView();
       boardRedraw();
     }
 
@@ -1819,6 +1893,42 @@
       boardStrokes = [];
       boardCurrent = null;
       boardRedraw();
+    }
+
+    function boardApplyView() {
+      const canvas = document.getElementById('board-canvas');
+      if (canvas) canvas.style.transform = 'translate(' + boardView.tx + 'px, ' + boardView.ty + 'px) scale(' + boardView.scale + ')';
+      const label = document.getElementById('board-zoom-label');
+      if (label) label.textContent = Math.round(boardView.scale * 100) + '%';
+    }
+
+    function boardClampView() {
+      const wrap = document.getElementById('board-wrap');
+      if (!wrap) return;
+      const w = wrap.clientWidth, h = wrap.clientHeight, s = boardView.scale;
+      if (s <= 1) { boardView.scale = 1; boardView.tx = 0; boardView.ty = 0; return; }
+      boardView.tx = Math.min(0, Math.max(w - s * w, boardView.tx));
+      boardView.ty = Math.min(0, Math.max(h - s * h, boardView.ty));
+    }
+
+    function boardZoomStep(dir) {
+      const wrap = document.getElementById('board-wrap');
+      if (!wrap) return;
+      const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
+      const s0 = boardView.scale;
+      const s1 = Math.min(4, Math.max(1, s0 * (dir > 0 ? 1.25 : 0.8)));
+      boardView.tx = cx - (s1 / s0) * (cx - boardView.tx);
+      boardView.ty = cy - (s1 / s0) * (cy - boardView.ty);
+      boardView.scale = s1;
+      boardClampView();
+      boardApplyView();
+    }
+
+    function boardZoomReset() {
+      boardView.scale = 1;
+      boardView.tx = 0;
+      boardView.ty = 0;
+      boardApplyView();
     }
 
     // -------------------------------------------------------------------
@@ -2181,7 +2291,7 @@
         if (statusFilter !== 'all') {
           const p = progressMap[q.id];
           const answered = !!(p && p.attempts > 0);
-          const needsReview = answered && (!p.lastCorrect || p.correct < p.attempts);
+          const needsReview = isReviewProgress(p);
           if (statusFilter === 'unanswered' && answered) return false;
           if (statusFilter === 'answered' && !answered) return false;
           if (statusFilter === 'review' && !needsReview) return false;
@@ -2229,7 +2339,7 @@
         const p = progressMap[q.id];
         let statusHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">未回答</span>';
         if (p && p.attempts > 0) {
-          if (!p.lastCorrect || p.correct < p.attempts) {
+          if (isReviewProgress(p)) {
             statusHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">要復習</span>';
           } else {
             statusHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">習得済</span>';
