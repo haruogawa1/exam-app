@@ -86,7 +86,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.3 全年度シート連携</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.8.8 全年度シート連携</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -111,6 +111,24 @@
 
   <!-- Toast Notification -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 手書きメモ（ホワイトボード） -->
+  <button id="btn-board-toggle" onclick="toggleBoard()" class="fixed bottom-5 right-5 z-40 px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-lg transition">✏️ 手書きメモ</button>
+  <div id="board-panel" class="hidden fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[500px] z-50 bg-white border border-slate-300 rounded-t-2xl sm:rounded-2xl shadow-2xl flex-col" style="height:min(66vh, 560px);">
+    <div class="flex items-center gap-1.5 px-3 py-2 border-b border-slate-200 flex-wrap">
+      <span class="text-sm font-bold text-slate-700 mr-1">✏️ 手書きメモ</span>
+      <button type="button" id="board-pen-black" onclick="setBoardPen('#1e293b')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">黒ペン</button>
+      <button type="button" id="board-pen-red" onclick="setBoardPen('#dc2626')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">赤ペン</button>
+      <button type="button" id="board-eraser" onclick="setBoardEraser()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">消しゴム</button>
+      <button type="button" onclick="boardUndo()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">↩ 戻す</button>
+      <button type="button" onclick="boardClear()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600">全消去</button>
+      <button type="button" onclick="toggleBoard()" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-700 text-white text-xs font-bold">閉じる</button>
+    </div>
+    <div id="board-wrap" class="relative flex-1">
+      <canvas id="board-canvas" class="absolute inset-0 w-full h-full block" style="touch-action:none; background-color:#ffffff; background-image:linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px); background-size:28px 28px;"></canvas>
+    </div>
+    <p class="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">指・ペン・マウスで自由に書けます。メモはこの画面を開いている間だけ保持されます。</p>
+  </div>
 
   <!-- Confirmation Modal -->
   <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
@@ -260,10 +278,28 @@
           <div id="q-input-area" class="hidden space-y-3">
             <label for="q-text-answer" class="block text-xs font-bold text-slate-500 uppercase">解答を入力してください</label>
             <div class="flex flex-col sm:flex-row gap-2.5">
-              <input type="text" id="q-text-answer" placeholder="ここに答えを入力..." onkeydown="if(event.key==='Enter') submitTextAnswer()" class="flex-1 border-2 border-slate-200 rounded-xl px-4 py-3 text-base font-semibold focus:outline-none focus:border-indigo-500 transition" />
+              <input type="text" id="q-text-answer" placeholder="ここに答えを入力..." onkeydown="if(event.key==='Enter') submitTextAnswer()" oninput="updateMathPreview()" class="flex-1 border-2 border-slate-200 rounded-xl px-4 py-3 text-base font-semibold focus:outline-none focus:border-indigo-500 transition" />
               <button id="btn-submit-text" onclick="submitTextAnswer()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm sm:text-base shadow-xs transition">
                 解答する
               </button>
+            </div>
+            <div id="q-math-palette" class="hidden">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-slate-400 mr-1">数式入力：</span>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('sqrt')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">√ ルート</button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('frac')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">分数</button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('pow')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">累乗 x<sup>2</sup></button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('pi')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">π</button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('pm')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">±</button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('times')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">×</button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('div')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">÷</button>
+                <button type="button" onpointerdown="event.preventDefault(); insertMathToken('deg')" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-700 active:bg-indigo-100">°</button>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1.5">分数は分子を入れたあと、キーボードやタップで &#123;&#125; の外にカーソルを移して分母を入力してください。そのまま「5/18」「5√2」のように打っても正解になります。</p>
+            </div>
+            <div id="q-math-preview" class="hidden items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5">
+              <span class="text-[11px] font-bold text-slate-400 shrink-0">プレビュー</span>
+              <span id="q-math-preview-body" class="text-base font-semibold text-slate-800"></span>
             </div>
           </div>
 
@@ -616,6 +652,13 @@
           sec.classList.add('hidden');
         }
       });
+
+      const boardBtn = document.getElementById('btn-board-toggle');
+      if (boardBtn) boardBtn.classList.toggle('hidden', tabName !== 'practice');
+      if (tabName !== 'practice') {
+        const bp = document.getElementById('board-panel');
+        if (bp && !bp.classList.contains('hidden')) toggleBoard();
+      }
 
       if (tabName === 'practice') {
         updatePracticeMenuUI();
@@ -1505,8 +1548,17 @@
       } else {
         optionsArea.classList.add('hidden');
         inputArea.classList.remove('hidden');
+        const inputLabel = inputArea.querySelector('label');
+        if (inputLabel) {
+          inputLabel.textContent = parseSymbolSet(q.answer)
+            ? '解答を入力してください（当てはまるかな符号を全て入力。区切り・順序は問いません）'
+            : '解答を入力してください';
+        }
         const textInput = document.getElementById('q-text-answer');
         const submitBtn = document.getElementById('btn-submit-text');
+        const mathPalette = document.getElementById('q-math-palette');
+        if (mathPalette) mathPalette.classList.toggle('hidden', !(isMathQuestion(q) && !priorRecord));
+        textInput.placeholder = isMathQuestion(q) ? '例：5/18、5√2、\\frac{5}{18}（ボタンでも入力できます）' : 'ここに答えを入力...';
         if (priorRecord) {
           textInput.value = priorRecord.userAnswer;
           textInput.disabled = true;
@@ -1519,6 +1571,7 @@
         }
       }
 
+      updateMathPreview();
       if (priorRecord) {
         showQuestionResult(q, priorRecord.isCorrect);
       } else {
@@ -1537,6 +1590,235 @@
         .replace(/[\s　]+/g, '')
         .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
         .toLowerCase();
+    }
+
+    // -------------------------------------------------------------------
+    // 数式入力（ルート・分数など）と数式の同一視判定
+    // -------------------------------------------------------------------
+    const MATH_TOKENS = {
+      sqrt: ['\\sqrt{}', -1],
+      frac: ['\\frac{}{}', -3],
+      pow: ['^{}', -1],
+      pi: ['\\pi', 0],
+      pm: ['\\pm', 0],
+      times: ['\\times', 0],
+      div: ['\\div', 0],
+      deg: ['°', 0]
+    };
+
+    function isMathQuestion(q) {
+      if (!q) return false;
+      if (String(q.subject || '').includes('数学') || String(q.subject || '').includes('理科')) return true;
+      return /\\sqrt|\\frac|\\pi|\$/.test(String(q.answer || ''));
+    }
+
+    function insertMathToken(kind) {
+      const input = document.getElementById('q-text-answer');
+      if (!input || input.disabled) return;
+      const def = MATH_TOKENS[kind];
+      if (!def) return;
+      const text = def[0], back = def[1];
+      const s = (input.selectionStart != null) ? input.selectionStart : input.value.length;
+      const e = (input.selectionEnd != null) ? input.selectionEnd : input.value.length;
+      input.value = input.value.slice(0, s) + text + input.value.slice(e);
+      const pos = s + text.length + back;
+      input.focus();
+      try { input.setSelectionRange(pos, pos); } catch (err) {}
+      updateMathPreview();
+    }
+
+    function updateMathPreview() {
+      const input = document.getElementById('q-text-answer');
+      const wrap = document.getElementById('q-math-preview');
+      const body = document.getElementById('q-math-preview-body');
+      if (!input || !wrap || !body) return;
+      const v = input.value.replace(/\$/g, '').trim();
+      if (!v || !/\\/.test(v)) {
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
+        return;
+      }
+      body.textContent = '$' + v + '$';
+      wrap.classList.remove('hidden');
+      wrap.classList.add('flex');
+      if (typeof renderMathInElement === 'function') {
+        renderMathInElement(body, {
+          delimiters: [{ left: '$', right: '$', display: false }],
+          throwOnError: false
+        });
+      }
+    }
+
+    // 数式を正規形に変換する（\frac{5}{18} と 5/18、\sqrt{2} と √2 などを同一視するため）
+    function canonicalizeMath(str) {
+      let s = String(str || '');
+      s = s.replace(/√/g, '\\sqrt').replace(/π/g, '\\pi').replace(/±/g, '\\pm')
+           .replace(/×/g, '\\times').replace(/÷/g, '\\div')
+           .replace(/²/g, '^2').replace(/³/g, '^3').replace(/°/g, '^\\circ');
+      s = s.replace(/\\sqrt(\d+)/g, '\\sqrt{$1}');
+      function readGroup(t, i) {
+        let depth = 0, j = i;
+        for (; j < t.length; j++) {
+          if (t[j] === '{') depth++;
+          else if (t[j] === '}') { depth--; if (depth === 0) return [t.slice(i + 1, j), j + 1]; }
+        }
+        return [t.slice(i + 1), t.length];
+      }
+      function conv(t) {
+        let out = '', i = 0;
+        while (i < t.length) {
+          if (t.startsWith('\\frac', i) && t[i + 5] === '{') {
+            const g1 = readGroup(t, i + 5);
+            if (t[g1[1]] === '{') {
+              const g2 = readGroup(t, g1[1]);
+              out += '((' + conv(g1[0]) + ')/(' + conv(g2[0]) + '))';
+              i = g2[1];
+              continue;
+            }
+          }
+          if (t.startsWith('\\sqrt', i) && t[i + 5] === '{') {
+            const g1 = readGroup(t, i + 5);
+            out += 'sqrt(' + conv(g1[0]) + ')';
+            i = g1[1];
+            continue;
+          }
+          out += t[i];
+          i++;
+        }
+        return out;
+      }
+      s = conv(s);
+      s = s.replace(/[()]/g, '');
+      return s;
+    }
+
+    // -------------------------------------------------------------------
+    // 手書きメモ（ホワイトボード）: 計算用の落書きキャンバス
+    // -------------------------------------------------------------------
+    let boardStrokes = [];
+    let boardCurrent = null;
+    let boardColor = '#1e293b';
+    let boardEraserOn = false;
+    let boardInited = false;
+
+    function toggleBoard() {
+      const panel = document.getElementById('board-panel');
+      if (!panel) return;
+      initBoard();
+      const willOpen = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !willOpen);
+      panel.classList.toggle('flex', willOpen);
+      if (willOpen) {
+        setBoardToolUI();
+        requestAnimationFrame(boardResize);
+      }
+    }
+
+    function initBoard() {
+      if (boardInited) return;
+      boardInited = true;
+      const canvas = document.getElementById('board-canvas');
+      if (!canvas) return;
+      const pos = (ev) => {
+        const r = canvas.getBoundingClientRect();
+        return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
+      };
+      canvas.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+        boardCurrent = { color: boardColor, width: boardEraserOn ? 14 : 3, eraser: boardEraserOn, points: [pos(ev)] };
+        boardRedraw();
+      });
+      canvas.addEventListener('pointermove', (ev) => {
+        if (!boardCurrent) return;
+        const evs = (typeof ev.getCoalescedEvents === 'function') ? ev.getCoalescedEvents() : [ev];
+        for (const e2 of evs) boardCurrent.points.push(pos(e2));
+        boardRedraw();
+      });
+      const finish = () => {
+        if (boardCurrent) { boardStrokes.push(boardCurrent); boardCurrent = null; boardRedraw(); }
+      };
+      canvas.addEventListener('pointerup', finish);
+      canvas.addEventListener('pointercancel', finish);
+      window.addEventListener('resize', () => {
+        const panel = document.getElementById('board-panel');
+        if (panel && !panel.classList.contains('hidden')) boardResize();
+      });
+    }
+
+    function boardResize() {
+      const wrap = document.getElementById('board-wrap');
+      const canvas = document.getElementById('board-canvas');
+      if (!wrap || !canvas) return;
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      if (!w || !h) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      boardRedraw();
+    }
+
+    function boardRedraw() {
+      const canvas = document.getElementById('board-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const st of boardStrokes) drawBoardStroke(ctx, canvas, st);
+      if (boardCurrent) drawBoardStroke(ctx, canvas, boardCurrent);
+    }
+
+    function drawBoardStroke(ctx, canvas, st) {
+      if (!st.points.length) return;
+      ctx.save();
+      ctx.globalCompositeOperation = st.eraser ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = st.color;
+      ctx.lineWidth = Math.max(1, st.width * canvas.width / 400);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      st.points.forEach((p, i) => {
+        const x = p[0] * canvas.width, y = p[1] * canvas.height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      if (st.points.length === 1) {
+        ctx.lineTo(st.points[0][0] * canvas.width + 0.1, st.points[0][1] * canvas.height + 0.1);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function setBoardPen(color) {
+      boardColor = color;
+      boardEraserOn = false;
+      setBoardToolUI();
+    }
+
+    function setBoardEraser() {
+      boardEraserOn = true;
+      setBoardToolUI();
+    }
+
+    function setBoardToolUI() {
+      const on = 'px-3 py-1.5 rounded-lg border-2 border-indigo-500 bg-indigo-50 text-xs font-bold text-indigo-700';
+      const off = 'px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600';
+      const bk = document.getElementById('board-pen-black');
+      const rd = document.getElementById('board-pen-red');
+      const er = document.getElementById('board-eraser');
+      if (bk) bk.className = (!boardEraserOn && boardColor === '#1e293b') ? on : off;
+      if (rd) rd.className = (!boardEraserOn && boardColor === '#dc2626') ? on : off;
+      if (er) er.className = boardEraserOn ? on : off;
+    }
+
+    function boardUndo() {
+      boardStrokes.pop();
+      boardRedraw();
+    }
+
+    function boardClear() {
+      boardStrokes = [];
+      boardCurrent = null;
+      boardRedraw();
     }
 
     // -------------------------------------------------------------------
@@ -1575,6 +1857,14 @@
       }
       if (parts.length < 2) return null;
       return { parts, usesAllShort: parts.length === opts.length && opts.every(o => String(o).trim().length <= 20) };
+    }
+
+    // かな符号・ローマ数字の集合としての答え（例: 「ウ，オ，キ」）を順不同で比較するための解析
+    function parseSymbolSet(s) {
+      const toks = String(s || '').split(/[、,，・\s　]+/).map(t => t.trim()).filter(Boolean);
+      if (toks.length < 2) return null;
+      if (!toks.every(t => /^[ア-ヶ]$|^[IVX]{1,4}$/i.test(t))) return null;
+      return toks.map(t => t.toUpperCase()).sort();
     }
 
     function getAnswerMode(q) {
@@ -1702,7 +1992,21 @@
         return;
       }
       const q = sessionQueue[sessionIndex];
-      const isCorrect = normalizeAnswer(userVal) === normalizeAnswer(q.answer);
+      let isCorrect = normalizeAnswer(userVal) === normalizeAnswer(q.answer);
+      if (!isCorrect && /\\sqrt|\\frac|\\pi|√|π/.test(String(q.answer || ''))) {
+        // 数式の表記ゆれを同一視する（\frac{5}{18} と 5/18、\sqrt{2} と √2 など）
+        isCorrect = canonicalizeMath(normalizeAnswer(userVal)) === canonicalizeMath(normalizeAnswer(q.answer));
+      }
+      if (!isCorrect) {
+        // 選択肢欄に収まらない複数選択（例: R4B 数学のように答えが「ウ，オ，キ」の符号集合）は順不同で判定
+        const aSet = parseSymbolSet(q.answer);
+        let uSet = parseSymbolSet(userVal);
+        if (aSet && !uSet) {
+          const compact = userVal.replace(/[\s　、,，・]+/g, '');
+          if (/^[ア-ヶ]+$/.test(compact) && compact.length === aSet.length) uSet = compact.split('').sort();
+        }
+        if (aSet && uSet) isCorrect = aSet.length === uSet.length && aSet.every((t, i) => t === uSet[i]);
+      }
       recordAttempt(q, userVal, isCorrect);
       renderCurrentQuestion();
     }
@@ -2133,10 +2437,10 @@
         const raw = localStorage.getItem(STORAGE_KEY_SHEET);
         if (raw) return JSON.parse(raw);
       } catch(e){}
-      if (localStorage.getItem('hs_exam_sheet_disabled_v1') === '1') return {};
+      try { if (localStorage.getItem('hs_exam_sheet_disabled_v1') === '1') return {}; } catch(e){}
       return { url: DEFAULT_SHEET_URL, gid: '0', mode: 'replace' };
     }
-    function saveSheetConfig(cfg) { localStorage.removeItem('hs_exam_sheet_disabled_v1'); localStorage.setItem(STORAGE_KEY_SHEET, JSON.stringify(cfg)); }
+    function saveSheetConfig(cfg) { try { localStorage.removeItem('hs_exam_sheet_disabled_v1'); localStorage.setItem(STORAGE_KEY_SHEET, JSON.stringify(cfg)); } catch(e){} }
     function extractSpreadsheetId(input) {
       const s = String(input || '').trim();
       const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
@@ -2161,9 +2465,9 @@
       if (!id) return urls;
       const g = gid || extractGid(s) || '0';
       // 1) gviz CSV endpoint (works from browsers for link-shared sheets)
-      urls.push(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(g)}`);
+      urls.push('https://docs.google.com/spreadsheets/d/' + id + '/gviz/tq?tqx=out:csv&gid=' + encodeURIComponent(g));
       // 2) export endpoint (fallback)
-      urls.push(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${encodeURIComponent(g)}`);
+      urls.push('https://docs.google.com/spreadsheets/d/' + id + '/export?format=csv&gid=' + encodeURIComponent(g));
       return urls;
     }
     function buildSheetCsvUrl(input, gid) { const u = buildSheetCsvUrls(input, gid); return u[0] || ''; }
@@ -2197,8 +2501,7 @@
       fetchFromGoogleSheet();
     }
     function unlinkSheet() {
-      localStorage.removeItem(STORAGE_KEY_SHEET);
-      localStorage.setItem('hs_exam_sheet_disabled_v1', '1');
+      try { localStorage.removeItem(STORAGE_KEY_SHEET); localStorage.setItem('hs_exam_sheet_disabled_v1', '1'); } catch(e){}
       const u = document.getElementById('sheet-url-input'); if (u) u.value = '';
       updateSheetStatusUI();
       showToast('スプレッドシート連携を解除しました（読み込み済みの問題は残ります）。', 'info');
