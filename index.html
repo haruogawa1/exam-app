@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.1 全年度シート連携</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.3 R8図解修正</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -3376,7 +3376,7 @@
         return true;
       }
       case 'R8-rika-2-1a':
-      case 'R8-rika-2-1b': { // 消化器官の模式図: ①すい臓の位置, ②小腸
+      case 'R8-rika-2-1b': { // 消化器官の模式図: ①は肝臓の下の小さな袋状の器官, ②小腸。胃の裏側の細長い器官は番号なし
         bg();
         // esophagus
         line(220, 15, 220, 62, ink, 3);
@@ -3389,11 +3389,14 @@
         ctx.fillStyle = '#fca5a5';
         ctx.beginPath(); ctx.moveTo(150, 48); ctx.lineTo(255, 44); ctx.lineTo(245, 68); ctx.lineTo(160, 70); ctx.closePath(); ctx.fill(); ctx.stroke();
         txt('肝臓', 205, 57, 11);
-        // pancreas ①: elongated, below liver / behind stomach
+        // organ ①: small sac hanging below the liver (left side)
+        ctx.fillStyle = '#86efac'; ctx.strokeStyle = ink;
+        ctx.beginPath(); ctx.ellipse(172, 82, 11, 15, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        line(172, 68, 172, 70, ink, 1.6);
+        dot(148, 82, '①', red);
+        // pancreas: elongated organ behind the stomach, unnumbered (as in the original figure)
         ctx.fillStyle = '#fcd34d';
         ctx.beginPath(); ctx.ellipse(222, 116, 34, 9, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        dot(268, 116, '①', red);
-        txt('胃の裏側・細長い器官', 330, 116, 10, sub);
         // large intestine frame + small intestine ② coiled
         ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 7;
         ctx.beginPath(); ctx.moveTo(160, 140); ctx.lineTo(160, 205); ctx.lineTo(285, 205); ctx.lineTo(285, 140); ctx.stroke();
@@ -4892,18 +4895,52 @@ return false;
         return true;
       }
       case 'R5-syakai-3-3-1':
-      case 'R5-syakai-3-3-2': { // tsunami hazard map: flooded plain (a) vs eastern highland (b, 68.1m)
-        bg('#e0f2fe');
-        txt('資料IV：ハザードマップ（津波）模式図', W / 2, 17, 12);
-        poly([[0, 60], [120, 50], [210, 78], [215, 240], [0, 240]], '#fef3c7', amber, true);
-        txt('太平洋', 330, 60, 13, blue);
-        ctx.fillStyle = 'rgba(2,132,199,0.30)';
-        ctx.beginPath(); ctx.moveTo(0, 110); ctx.lineTo(150, 100); ctx.lineTo(205, 128); ctx.lineTo(208, 240); ctx.lineTo(0, 240); ctx.closePath(); ctx.fill();
-        txt('浸水想定地域', 88, 205, 11, '#075985');
-        poly([[215, 78], [300, 66], [440, 84], [440, 240], [215, 240]], '#dcfce7', green, true);
-        dot(110, 160, 'a', red, 12); txt('平地', 110, 186, 10);
-        dot(345, 120, 'b', blue, 12); txt('高地 標高68.1m付近', 345, 146, 10);
-        txt('県庁所在地の東方・太平洋に面した市', W / 2, 228, 9, sub);
+      case 'R5-syakai-3-3-2': { // tsunami hazard map: sea (west) / inundation zone on the plain (a) / eastern highland (b at its foot, 68.1m)
+        bg();
+        txt('資料IV：ハザードマップ（津波）模式図', W / 2, 15, 12);
+        rect(10, 28, W - 20, 190, '#fef9c3', null); // land (plain) base
+        // inundation zone: covers the plain from the coast to just before the highland foot
+        ctx.fillStyle = 'rgba(2,132,199,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(90, 38); ctx.lineTo(252, 34); ctx.lineTo(288, 72); ctx.lineTo(273, 112);
+        ctx.lineTo(293, 152); ctx.lineTo(269, 190); ctx.lineTo(283, 214); ctx.lineTo(90, 214);
+        ctx.lineTo(80, 168); ctx.lineTo(92, 116); ctx.lineTo(82, 74);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#0369a1'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 2;
+        // sea (Pacific) along the west coast
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.moveTo(10, 28); ctx.lineTo(100, 28); ctx.lineTo(88, 72); ctx.lineTo(97, 112);
+        ctx.lineTo(79, 152); ctx.lineTo(91, 190); ctx.lineTo(83, 218); ctx.lineTo(10, 218);
+        ctx.closePath(); ctx.fill();
+        txt('太平洋', 47, 122, 13, '#075985');
+        // eastern highland
+        ctx.fillStyle = '#bbf7d0';
+        ctx.beginPath();
+        ctx.moveTo(310, 28); ctx.lineTo(430, 28); ctx.lineTo(430, 218); ctx.lineTo(334, 218);
+        ctx.lineTo(324, 190); ctx.lineTo(338, 150); ctx.lineTo(320, 110); ctx.lineTo(332, 70);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = green; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 2;
+        [15, 28, 41].forEach((r) => { // contour arcs around the 68.1m point
+          ctx.strokeStyle = green; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(390, 160, r, Math.PI * 1.02, Math.PI * 1.98); ctx.stroke();
+        });
+        ctx.strokeStyle = ink; ctx.lineWidth = 2;
+        poly([[390, 152], [384, 164], [396, 164]], '#065f46', 1.5, true);
+        txt('68.1m', 390, 180, 10, '#065f46');
+        txt('高地', 388, 84, 11, '#065f46');
+        poly([[316, 30], [338, 72], [326, 112], [344, 152], [330, 192], [338, 216]], '#94a3b8', 3); // coast road at the highland foot
+        rect(10, 28, W - 20, 190, null, ink); // map frame
+        line(420, 52, 420, 34, ink, 2); // north arrow
+        poly([[420, 30], [415, 40], [425, 40]], ink, 1.5, true);
+        txt('北', 420, 64, 9, sub);
+        rect(18, 200, 50, 5, '#ffffff', ink); // scale bar (as in the original)
+        txt('0', 20, 190, 8, sub);
+        txt('100m', 64, 190, 8, sub);
+        dot(168, 108, 'a', red, 12); txt('平地', 168, 130, 10);
+        txt('浸水想定地域', 182, 196, 11, '#075985');
+        dot(328, 200, 'b', blue, 12);
+        caption('塗りつぶされた部分は津波による浸水想定地域を示す');
         return true;
       }
       case 'R5-syakai-4-1': { // water use shares by continent (table I in the question)
