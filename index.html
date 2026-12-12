@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.3 R8図解修正</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.4 資料・表の図表化</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -7570,12 +7570,38 @@ return false;
         return true;
       }
 
+      case 'R3B-syakai-2-1': { // II conference scene + IV Mojiko harbor (funadamari circled)
+        bg();
+        T('II 下関での会議のようす', 110, 16, 12, ink);
+        R(48, 92, 124, 40, '#fef3c7', ink);
+        T('講和会議の席', 110, 112, 11, sub);
+        [66, 98, 130, 162].forEach(x => { C(x, 72, 9, accent); P([[x - 10, 92], [x + 10, 92], [x + 6, 82], [x - 6, 82]], accent, 1.6, true, '#e0e7ff'); });
+        [82, 110, 138].forEach(x => { C(x, 152, 9, red); P([[x - 10, 132], [x + 10, 132], [x + 6, 142], [x - 6, 142]], red, 1.6, true, '#fee2e2'); });
+        T('両国の代表が向かい合う', 110, 192, 11, sub);
+        L(220, 30, 220, 210, '#cbd5e1', 1.6);
+        T('IV 現在の門司港', 330, 16, 12, ink);
+        R(236, 34, 188, 52, '#e0f2fe', ink);
+        T('海', 330, 52, 11, blue);
+        R(236, 86, 188, 110, '#fef9c3', ink);
+        R(292, 86, 76, 56, '#e0f2fe', ink);
+        ctx.beginPath(); ctx.ellipse(330, 114, 48, 40, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = red; ctx.lineWidth = 2.4; ctx.stroke();
+        T('船だまり', 330, 114, 11, blue);
+        R(248, 150, 30, 22, '#e2e8f0', ink);
+        R(382, 150, 30, 22, '#e2e8f0', ink);
+        P([[244, 150], [263, 138], [282, 150]], amber, 1.6, true, '#fde68a');
+        P([[378, 150], [397, 138], [416, 150]], amber, 1.6, true, '#fde68a');
+        T('歴史的建造物', 330, 186, 11, sub);
+        note('資料IIの絵と資料IVの写真（円で示した部分が船だまり）の模式図');
+        return true;
+      }
+
     default:
       return false;
     }
   });
 })();
-  </script>
+</script>
 
   <!-- ===== Diagrams R2 (令和2年度) ===== -->
   <script>
@@ -9320,12 +9346,47 @@ return false;
         return true;
       }
 
+      case 'H31B-rika-5-4-1':
+      case 'H31B-rika-5-4-2':
+      case 'H31B-rika-5-4-3': { // fig.2 flow of events forming the outcrop
+        bg();
+        T('図2 露頭ができる過程のできごと', W / 2, 14, 12, ink);
+        const steps = ['g層が堆積する。', 'I', 'II', 'd層、c層、b層、a層の順に堆積する。', 'III'];
+        steps.forEach((s, i) => {
+          const y = 28 + i * 38;
+          const blank = (s === 'I' || s === 'II' || s === 'III');
+          R(70, y, 300, 24, blank ? '#e0e7ff' : '#f1f5f9', ink);
+          T(s, W / 2, y + 12, 12, blank ? accent : ink);
+          if (i < steps.length - 1) P([[212, y + 26], [228, y + 26], [220, y + 36]], ink, 1.6, true, ink);
+        });
+        note('I〜IIIにあてはまる文をア〜カから選ぶ');
+        return true;
+      }
+
+      case 'H31B-rika-1-1': { // recorded moon: first quarter high in the south, 18:00
+        bg();
+        T('図 12月15日 午後6時の月の形と位置', W / 2, 16, 12, ink);
+        R(90, 30, 260, 168, '#0f172a', ink);
+        [[130, 60], [300, 52], [160, 110], [318, 120], [118, 140]].forEach(p => C(p[0], p[1], 1.8, '#e2e8f0', null));
+        C(220, 76, 20, '#1e293b', '#e2e8f0');
+        ctx.beginPath(); ctx.arc(220, 76, 20, -Math.PI / 2, Math.PI / 2); ctx.closePath();
+        ctx.fillStyle = '#fef9c3'; ctx.fill();
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.stroke();
+        T('月', 254, 76, 12, '#e2e8f0');
+        L(120, 168, 320, 168, '#e2e8f0', 2);
+        T('東', 130, 184, 12, '#e2e8f0');
+        T('南', 220, 184, 12, '#e2e8f0');
+        T('西', 310, 184, 12, '#e2e8f0');
+        note('南の空の高い位置に上弦の月（右半分が光る）が見える');
+        return true;
+      }
+
       default:
         return false;
     }
   });
 })();
-  </script>
+</script>
 
   <!-- ===== Diagrams H30 (平成30年度) ===== -->
   <script>
