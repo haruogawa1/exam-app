@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.4 資料・表の図表化</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.7 資料・表の図表化</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -228,6 +228,11 @@
                 <option value="all">対象問題をすべて出題</option>
               </select>
             </div>
+
+            <label class="flex items-center gap-2.5 text-sm font-semibold text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="filter-skip-listening" onchange="onSkipListeningChange()" class="w-5 h-5 accent-indigo-600">
+              聞き取り問題を除いて出題する（音声が出せない環境用）
+            </label>
 
             <!-- Matched Question Breakdown Preview -->
             <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-2">
@@ -1276,7 +1281,11 @@
     // --- 大問 (major question) grouping -------------------------------------
     // IDs look like R8-eigo-1-2 / R6-suugaku-3-2-1 / R4A-rika-2-1a:
     // group key = year-subject-daimonNumber, sub-order = the remaining segments.
+    // 共通前提のない独立小問は単独グループにする（前提パネルに無関係な小問を出さない）
+    const INDEPENDENT_QUESTION_IDS = new Set(['R4A-rika-6-1', 'R4A-rika-6-2']);
     function daimonGroupKey(q) {
+      if (INDEPENDENT_QUESTION_IDS.has(q.id)) return q.id;
+      if (/-eigo-L-\d+$/.test(q.id || '')) return q.id;
       const parts = String(q.id || '').split('-');
       return parts.slice(0, 3).join('-');
     }
@@ -1341,6 +1350,20 @@
     // Groups containing review questions come first; within a group the
     // sub-questions stay in exam order. The set size is approximate: the
     // last group is included whole, so the count may exceed the target.
+    function isListeningQuestion(q) {
+      return /-eigo-L-\d+$/.test((q && q.id) || '');
+    }
+
+    function isSkipListeningEnabled() {
+      const el = document.getElementById('filter-skip-listening');
+      return !!(el && el.checked);
+    }
+
+    function onSkipListeningChange() {
+      try { localStorage.setItem('hs_exam_skip_listening_v1', isSkipListeningEnabled() ? '1' : '0'); } catch (e) {}
+      updatePracticeMenuUI();
+    }
+
     function buildSessionQueue(limitVal) {
       const { reviewList, unansweredList } = getSmartMixedPool();
       const reviewSet = new Set(reviewList.map(q => q.id));
@@ -1349,8 +1372,11 @@
         ? new Set(questions.map(q => q.id))
         : new Set([...reviewList, ...unansweredList].map(q => q.id));
 
+      const sourceQuestions = isSkipListeningEnabled()
+        ? questions.filter(q => !isListeningQuestion(q))
+        : questions;
       const groupsMap = new Map();
-      questions.forEach(q => {
+      sourceQuestions.forEach(q => {
         const key = daimonGroupKey(q);
         if (!groupsMap.has(key)) groupsMap.set(key, []);
         groupsMap.get(key).push(q);
@@ -1384,7 +1410,15 @@
       return queue;
     }
 
+    let skipListeningInitDone = false;
     function updatePracticeMenuUI() {
+      if (!skipListeningInitDone) {
+        skipListeningInitDone = true;
+        try {
+          const el = document.getElementById('filter-skip-listening');
+          if (el && localStorage.getItem('hs_exam_skip_listening_v1') === '1') el.checked = true;
+        } catch (e) {}
+      }
       const todayKey = getTodayDateKey();
       const todayCount = attemptStats.dailyCounts[todayKey] || 0;
 
@@ -1444,6 +1478,10 @@
       // is never split across sessions; the count is therefore approximate.
       const limitVal = document.getElementById('filter-limit').value;
       sessionQueue = buildSessionQueue(limitVal);
+      if (sessionQueue.length === 0) {
+        showToast('出題できる問題がありません（聞き取りを除くと対象が残っていない可能性があります）', 'info');
+        return;
+      }
       sessionIndex = 0;
       sessionAnswered = {};
 
@@ -1453,6 +1491,7 @@
     }
 
     function returnToPracticeMenu() {
+      stopListening();
       document.getElementById('practice-session-view').classList.add('hidden');
       document.getElementById('practice-menu-view').classList.remove('hidden');
       updatePracticeMenuUI();
@@ -1461,6 +1500,137 @@
     // -----------------------------------------------------------------------
     // 6. QUESTION RENDERING & ANSWER EVALUATION
     // -----------------------------------------------------------------------
+
+    // --- Listening mode (聞き取り): hide script, play dialogue twice + question ---
+    function parseListening(q) {
+      if (!q || !/-eigo-L-\d+$/.test(q.id || '')) return null;
+      const m = String(q.question || '').match(/^(聞き取り[^：]*：)([\s\S]*?)\s*\/\s*Question:\s*([\s\S]+)$/);
+      if (!m) return null;
+      const lines = m[2].split(/\s*\/\s*/).map(part => {
+        const sm = part.match(/^([^:：]{1,30})[:：]\s*([\s\S]+)$/);
+        return sm ? { speaker: sm[1].trim(), text: sm[2].trim() } : { speaker: '', text: part.trim() };
+      }).filter(l => l.text);
+      if (!lines.length) return null;
+      return { label: m[1], lines: lines, questionText: m[3].trim() };
+    }
+
+    let listeningTimer = null;
+    function stopListening() {
+      if (listeningTimer) { clearTimeout(listeningTimer); listeningTimer = null; }
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      document.querySelectorAll('[data-listening-play]').forEach(b => {
+        b.textContent = '▶ 音声を再生（対話2回＋質問）';
+      });
+    }
+
+    function playListening(parsed, btn) {
+      if (!('speechSynthesis' in window)) return;
+      stopListening();
+      const voices = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+      const speakers = [];
+      parsed.lines.forEach(l => { if (!speakers.includes(l.speaker)) speakers.push(l.speaker); });
+      const pitches = [1.0, 1.35, 0.8, 1.15];
+      const seq = [];
+      for (let round = 0; round < 2; round++) {
+        parsed.lines.forEach(l => seq.push({ text: l.text, speaker: l.speaker }));
+        seq.push({ pause: 900 });
+      }
+      seq.push({ text: parsed.questionText, speaker: null });
+      btn.textContent = '🔊 再生中…（タップで停止）';
+      btn.onclick = () => { stopListening(); btn.onclick = () => playListening(parsed, btn); };
+      let i = 0;
+      const next = () => {
+        if (i >= seq.length) {
+          btn.textContent = '▶ 音声を再生（対話2回＋質問）';
+          btn.onclick = () => playListening(parsed, btn);
+          return;
+        }
+        const item = seq[i++];
+        if (item.pause) { listeningTimer = setTimeout(next, item.pause); return; }
+        const u = new SpeechSynthesisUtterance(item.text);
+        u.lang = 'en-US';
+        u.rate = 0.95;
+        if (item.speaker) {
+          const si = speakers.indexOf(item.speaker);
+          if (voices.length > 1) u.voice = voices[si % voices.length];
+          else if (voices.length === 1) u.voice = voices[0];
+          u.pitch = pitches[si % pitches.length];
+        } else if (voices.length) {
+          u.voice = voices[0];
+        }
+        u.onend = () => { listeningTimer = setTimeout(next, 350); };
+        u.onerror = () => { listeningTimer = setTimeout(next, 100); };
+        speechSynthesis.speak(u);
+      };
+      next();
+    }
+
+    function makeListeningSkipButton() {
+      const skipBtn = document.createElement('button');
+      skipBtn.type = 'button';
+      skipBtn.className = 'px-3 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-50 transition';
+      skipBtn.textContent = '⏭ この聞き取りをスキップ';
+      skipBtn.onclick = () => {
+        stopListening();
+        showToast('聞き取り問題をスキップしました（未回答のままです）', 'info');
+        nextQuestion();
+      };
+      return skipBtn;
+    }
+
+    function renderListeningInto(el, q, revealed) {
+      const parsed = parseListening(q);
+      if (!parsed || !('speechSynthesis' in window)) {
+        renderFormattedContent(el, q.question);
+        if (!revealed && isListeningQuestion(q)) {
+          const wrap = document.createElement('div');
+          wrap.className = 'mt-3';
+          wrap.appendChild(makeListeningSkipButton());
+          el.appendChild(wrap);
+        }
+        return;
+      }
+      el.innerHTML = '';
+      const label = document.createElement('div');
+      label.className = 'font-bold mb-2';
+      label.textContent = parsed.label + '音声を聞いて答えなさい。';
+      el.appendChild(label);
+      const controls = document.createElement('div');
+      controls.className = 'flex flex-wrap items-center gap-2 mb-2';
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.setAttribute('data-listening-play', '1');
+      playBtn.className = 'px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-500 transition';
+      playBtn.textContent = '▶ 音声を再生（対話2回＋質問）';
+      playBtn.onclick = () => playListening(parsed, playBtn);
+      controls.appendChild(playBtn);
+      const scriptDiv = document.createElement('div');
+      scriptDiv.className = 'mt-2';
+      renderFormattedContent(scriptDiv, q.question);
+      if (revealed) {
+        el.appendChild(controls);
+        el.appendChild(scriptDiv);
+        return;
+      }
+      scriptDiv.classList.add('hidden');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'px-3 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-50 transition';
+      toggle.textContent = '台本を表示';
+      toggle.onclick = () => {
+        const hidden = scriptDiv.classList.toggle('hidden');
+        toggle.textContent = hidden ? '台本を表示' : '台本を隠す';
+      };
+      controls.appendChild(toggle);
+      controls.appendChild(makeListeningSkipButton());
+      const note = document.createElement('div');
+      note.className = 'text-xs text-slate-500 mb-1';
+      note.textContent = '台本と質問文は解答後に表示されます。選択肢を見ながら聞いてください。';
+      el.appendChild(controls);
+      el.appendChild(note);
+      el.appendChild(scriptDiv);
+    }
+
     function renderCurrentQuestion() {
       const q = sessionQueue[sessionIndex];
       if (!q) return;
@@ -1486,8 +1656,9 @@
         statusBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700';
       }
 
+      stopListening();
       renderPremiseInto(document.getElementById('q-premise-container'), document.getElementById('q-premise-body'), q);
-      renderFormattedContent(document.getElementById('q-text'), q.question);
+      renderListeningInto(document.getElementById('q-text'), q, !!sessionAnswered[sessionIndex]);
       drawDiagram(q.image, q.id);
 
       const optionsArea = document.getElementById('q-options-area');
@@ -2156,6 +2327,8 @@
     }
 
     function showQuestionResult(q, isCorrect) {
+      stopListening();
+      renderListeningInto(document.getElementById('q-text'), q, true);
       const panel = document.getElementById('q-result-panel');
       const banner = document.getElementById('q-result-banner');
       const icon = document.getElementById('q-result-icon');
@@ -2388,7 +2561,7 @@
       document.getElementById('cat-modal-meta').textContent = `${q.year} / ${q.subject} / ${meta.daimonLabel}（${q.unit}）`;
       document.getElementById('cat-modal-id').textContent = `問題番号: ${q.id}`;
       renderPremiseInto(document.getElementById('cat-premise-container'), document.getElementById('cat-premise-body'), q);
-      renderFormattedContent(document.getElementById('cat-modal-question'), q.question);
+      renderListeningInto(document.getElementById('cat-modal-question'), q, true);
       drawDiagram(q.image, q.id, document.getElementById('cat-diagram-canvas'), document.getElementById('cat-diagram-container'));
 
       const optsContainer = document.getElementById('cat-modal-options');
@@ -2420,6 +2593,7 @@
     }
 
     function closeCatalogDetail() {
+      stopListening();
       const modal = document.getElementById('catalog-detail-modal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
@@ -3433,21 +3607,60 @@
         caption('血管の向きは問題文の定義どおり（模式図）');
         return true;
       }
-      case 'R8-rika-2-3b': { // 心臓の内部（弁の位置のみ, 開閉は描かない）
+      case 'R8-rika-2-3b': { // 選択肢ア〜エ: 心臓の弁の開閉2x2（原図どおり4パネル）
         bg();
-        ctx.fillStyle = '#fff1f2'; ctx.strokeStyle = ink;
-        ctx.beginPath(); ctx.moveTo(220, 30); ctx.quadraticCurveTo(140, 30, 150, 105); ctx.quadraticCurveTo(158, 165, 220, 205); ctx.quadraticCurveTo(282, 165, 290, 105); ctx.quadraticCurveTo(300, 30, 220, 30); ctx.fill(); ctx.stroke();
-        line(220, 38, 220, 198, '#94a3b8', 1.6); // septum
-        line(152, 108, 288, 108, '#94a3b8', 1.6); // atria/ventricles boundary
-        txt('右心房', 185, 72, 11); txt('左心房', 255, 72, 11);
-        txt('右心室', 185, 150, 11); txt('左心室', 255, 150, 11);
-        // valve positions (neutral markers)
-        [[186, 108], [254, 108], [206, 44], [238, 44]].forEach(v => {
-          ctx.fillStyle = red; ctx.beginPath(); ctx.arc(v[0], v[1], 5, 0, Math.PI * 2); ctx.fill();
+        // ア: 房室弁=閉・動脈弁=開 / イ: 閉・閉 / ウ: 開・開 / エ: 開・閉
+        const panels = [['ア', false, true], ['イ', false, false], ['ウ', true, true], ['エ', true, false]];
+        panels.forEach((pn, i) => {
+          const cx = 58 + i * 108;
+          txt(pn[0], cx - 44, 26, 14, accent);
+          // vessels from ventricles (top center, two tubes)
+          [[cx - 17, cx - 3], [cx + 3, cx + 17]].forEach(v => {
+            ctx.fillStyle = '#ffe4e6'; ctx.strokeStyle = ink; ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.rect(v[0], 44, v[1] - v[0], 40); ctx.fill(); ctx.stroke();
+          });
+          // side veins into atria
+          ctx.fillStyle = '#dbeafe';
+          ctx.beginPath(); ctx.rect(cx - 52, 78, 16, 13); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.rect(cx + 36, 78, 16, 13); ctx.fill(); ctx.stroke();
+          // heart outline
+          ctx.fillStyle = '#fff1f2'; ctx.strokeStyle = ink; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 38, 76);
+          ctx.quadraticCurveTo(cx - 44, 140, cx, 208);
+          ctx.quadraticCurveTo(cx + 44, 140, cx + 38, 76);
+          ctx.quadraticCurveTo(cx, 64, cx - 38, 76);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          line(cx, 84, cx, 200, '#94a3b8', 1.6); // septum
+          // atria/ventricles boundary (segments outside the valves)
+          line(cx - 39, 118, cx - 34, 118, '#94a3b8', 1.6);
+          line(cx - 4, 118, cx + 4, 118, '#94a3b8', 1.6);
+          line(cx + 34, 118, cx + 39, 118, '#94a3b8', 1.6);
+          // atrioventricular valves (left and right)
+          [-19, 19].forEach(off => {
+            const vx = cx + off;
+            if (pn[1]) { // open: leaflets hang down, gap in the middle
+              poly([[vx - 15, 118], [vx - 11, 140]], red, 2.2);
+              poly([[vx + 15, 118], [vx + 11, 140]], red, 2.2);
+            } else { // closed: leaflets meet in the middle, sagging down
+              ctx.strokeStyle = red; ctx.lineWidth = 2.2; ctx.beginPath();
+              ctx.moveTo(vx - 15, 118); ctx.quadraticCurveTo(vx - 7, 130, vx, 129);
+              ctx.quadraticCurveTo(vx + 7, 130, vx + 15, 118); ctx.stroke();
+              ctx.strokeStyle = ink; ctx.lineWidth = 2;
+            }
+          });
+          // semilunar valves at the base of each vessel
+          [[cx - 17, cx - 3], [cx + 3, cx + 17]].forEach(v => {
+            const mx = (v[0] + v[1]) / 2;
+            if (pn[2]) { // open: leaflets against the vessel walls, gap in the middle
+              poly([[v[0] + 1, 72], [v[0] + 3, 84]], red, 2.2);
+              poly([[v[1] - 1, 72], [v[1] - 3, 84]], red, 2.2);
+            } else { // closed: leaflets bulge up and meet in the middle
+              poly([[v[0], 84], [mx, 74], [v[1], 84]], red, 2.2);
+            }
+          });
         });
-        txt('● 弁のある位置', 350, 60, 11, red);
-        txt('（正面から見た心臓）', 350, 82, 10, sub);
-        caption('心房と心室の間・心室と血管の間に弁がある');
+        caption('正面から見た心臓（ア〜エ）');
         return true;
       }
       case 'R8-rika-2-4a': { lungModel(false); caption('肺のモデル装置'); return true; }
@@ -3517,22 +3730,51 @@
         return true;
       }
       case 'R8-rika-4-2': { tickerTape([1.8, 3.0, 4.2, 5.4, 6.6], ['A', 'B', 'C', 'D', 'E'], '記録タイマー（1秒間に60回打点）'); return true; }
-      case 'R8-rika-4-3': { // 斜面上の台車と重力, 図5 P / 図6 Q の方眼
-        slopeCart(false);
-        // gravity arrow straight down from cart
-        arrow(178, 155, 178, 205, red);
-        txt('重力', 205, 195, 11, red);
-        // mini panels for P and Q grids
-        function gridPanel(x, y, rot, len, label, name) {
-          ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
-          for (let i = 0; i <= 4; i++) { line(-30, -22 + i * 11, 30, -22 + i * 11, '#cbd5e1', 1); line(-30 + i * 15, -22, -30 + i * 15, 22, '#cbd5e1', 1); }
-          arrow(-len / 2, 8, len / 2, 8, accent);
+      case 'R8-rika-4-3': { // 図5・図6: 方眼に作図した斜面に平行な矢印P・Q（原図どおり2パネル）
+        bg();
+        const ux = 0.894, uy = 0.447; // slope direction (down to the right), tan = 0.5
+        function panel(ox, rotated, arrowLen, figLabel, arrowLabel) {
+          // grid (clipped to the panel)
+          ctx.save();
+          ctx.beginPath(); ctx.rect(ox + 6, 24, 208, 182); ctx.clip();
+          if (rotated) {
+            const O = [ox + 90, 88];
+            for (let k = -9; k <= 9; k++) {
+              const px = O[0] - uy * 18 * k, py = O[1] + ux * 18 * k;
+              line(px - ux * 260, py - uy * 260, px + ux * 260, py + uy * 260, '#e2e8f0', 1);
+              const qx = O[0] + ux * 18 * k, qy = O[1] + uy * 18 * k;
+              line(qx + uy * 260, qy - ux * 260, qx - uy * 260, qy + ux * 260, '#e2e8f0', 1);
+            }
+          } else {
+            for (let gx = ox + 18; gx <= ox + 214; gx += 18) line(gx, 24, gx, 206, '#e2e8f0', 1);
+            for (let gy = 34; gy <= 206; gy += 18) line(ox + 6, gy, ox + 214, gy, '#e2e8f0', 1);
+          }
+          // slope body and surface
+          ctx.fillStyle = '#fef3c7'; ctx.beginPath();
+          ctx.moveTo(ox + 26, 65); ctx.lineTo(ox + 206, 155); ctx.lineTo(ox + 206, 206); ctx.lineTo(ox + 26, 206);
+          ctx.closePath(); ctx.fill();
+          line(ox + 26, 65, ox + 206, 155, ink, 2.4);
           ctx.restore();
-          txt(label, x, y + 38, 11, accent); txt(name, x, y - 34, 10, sub);
+          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.2; ctx.strokeRect(ox + 6, 24, 208, 182);
+          // cart on the slope (rotated box)
+          const O = [ox + 90, 88];
+          ctx.save(); ctx.translate(O[0], O[1] + 7); ctx.rotate(Math.atan2(uy, ux));
+          ctx.fillStyle = '#e0e7ff'; ctx.strokeStyle = ink; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.rect(-24, -16, 48, 20); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = ink;
+          [-14, 14].forEach(wx => { ctx.beginPath(); ctx.arc(wx, 8, 5, 0, Math.PI * 2); ctx.fill(); });
+          ctx.restore();
+          txt('台車', O[0] - 34, O[1] - 16, 11);
+          // gravity arrow (same length in both panels) and the slope-parallel arrow P / Q
+          arrow(O[0], O[1], O[0], O[1] + 40, red);
+          txt('重力', O[0] - 20, O[1] + 34, 11, red);
+          arrow(O[0], O[1], O[0] + ux * arrowLen, O[1] + uy * arrowLen, accent);
+          txt(arrowLabel, O[0] + ux * arrowLen + 12, O[1] + uy * arrowLen - 4, 13, accent);
+          txt(figLabel, ox + 30, 40, 13);
         }
-        gridPanel(352, 60, 0, 52, 'P', '図5（水平な方眼）');
-        gridPanel(352, 150, -0.42, 30, 'Q', '図6（斜面に沿った方眼）');
+        panel(0, false, 120, '図5', 'P');
+        panel(220, true, 18, '図6', 'Q');
+        caption('方眼を用いて斜面に平行な矢印を作図したもの');
         return true;
       }
       case 'R8-rika-4-4a': { // 台車→モーター（発電機）→豆電球
@@ -3594,26 +3836,48 @@
         caption('速報から大きなゆれまでに10秒以上ある地点を考える');
         return true;
       }
-      case 'R8-rika-5-4a': { // プレート境界（中立: 沈み込む向き・矢印は描かない）
+      case 'R8-rika-5-4a': { // 選択肢a〜d: プレートの断面と動く方向の矢印（原図どおり4パネル）
         bg();
-        // land plate (left, higher) and ocean plate (right) meeting at a boundary zone
-        ctx.fillStyle = '#fde68a'; ctx.strokeStyle = ink;
-        ctx.beginPath(); ctx.moveTo(35, 70); ctx.lineTo(215, 70); ctx.lineTo(215, 120); ctx.lineTo(35, 120); ctx.closePath(); ctx.fill(); ctx.stroke();
-        txt('陸のプレート', 125, 95, 13);
-        txt('（大陸プレート）', 125, 135, 10, sub);
-        ctx.fillStyle = '#bae6fd';
-        ctx.beginPath(); ctx.moveTo(245, 95); ctx.lineTo(405, 95); ctx.lineTo(405, 145); ctx.lineTo(245, 145); ctx.closePath(); ctx.fill(); ctx.stroke();
-        txt('海のプレート', 325, 120, 13);
-        txt('（海洋プレート）', 325, 160, 10, sub);
-        // sea above ocean plate
-        ctx.fillStyle = 'rgba(56,189,248,0.35)'; ctx.fillRect(245, 55, 160, 40);
-        txt('海', 325, 75, 11, sky);
-        // land surface
-        ctx.fillStyle = '#86efac'; ctx.fillRect(35, 52, 180, 18);
-        txt('陸', 125, 40, 11, grn);
-        ctx.setLineDash([5, 4]); line(230, 45, 230, 185, red, 2); ctx.setLineDash([]);
-        txt('プレートの境界', 230, 205, 11, red);
-        caption('断面のようすとプレートの動きは選択肢の図で比べる');
+        // a: 海が陸の下へ沈み込む・矢印は沈み込む向き / b: 同断面・矢印は逆向き
+        // c: 陸が海の下へ沈み込む・矢印は沈み込む向き / d: 同断面・矢印は逆向き
+        const panels = [['a', true, true], ['b', true, false], ['c', false, true], ['d', false, false]];
+        panels.forEach((pn, i) => {
+          const x0 = 4 + i * 109;
+          txt(pn[0], x0 + 8, 24, 14, accent);
+          // sea (upper right) and land surface (left)
+          ctx.fillStyle = 'rgba(56,189,248,0.35)'; ctx.fillRect(x0 + 54, 52, 50, 26);
+          txt('海', x0 + 79, 65, 10, sky);
+          ctx.fillStyle = '#86efac'; ctx.fillRect(x0 + 2, 60, 52, 10);
+          ctx.strokeStyle = ink; ctx.lineWidth = 1.8;
+          if (pn[1]) {
+            // land plate slab (left, on top)
+            ctx.fillStyle = '#fde68a'; ctx.beginPath();
+            ctx.moveTo(x0 + 2, 70); ctx.lineTo(x0 + 60, 70); ctx.lineTo(x0 + 60, 100); ctx.lineTo(x0 + 2, 100);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            // ocean plate subducting to the lower left
+            ctx.fillStyle = '#bae6fd'; ctx.beginPath();
+            ctx.moveTo(x0 + 104, 78); ctx.lineTo(x0 + 60, 78); ctx.lineTo(x0 + 24, 152);
+            ctx.lineTo(x0 + 42, 162); ctx.lineTo(x0 + 104, 104);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            if (pn[2]) arrow(x0 + 66, 104, x0 + 40, 146, red);
+            else arrow(x0 + 40, 146, x0 + 66, 104, red);
+          } else {
+            // ocean plate slab (right, on top)
+            ctx.fillStyle = '#bae6fd'; ctx.beginPath();
+            ctx.moveTo(x0 + 50, 78); ctx.lineTo(x0 + 104, 78); ctx.lineTo(x0 + 104, 104); ctx.lineTo(x0 + 50, 104);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            // land plate subducting to the lower right
+            ctx.fillStyle = '#fde68a'; ctx.beginPath();
+            ctx.moveTo(x0 + 2, 70); ctx.lineTo(x0 + 50, 70); ctx.lineTo(x0 + 86, 150);
+            ctx.lineTo(x0 + 68, 160); ctx.lineTo(x0 + 2, 100);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            if (pn[2]) arrow(x0 + 44, 102, x0 + 70, 144, red);
+            else arrow(x0 + 70, 144, x0 + 44, 102, red);
+          }
+          txt('陸のプレート', x0 + 28, 86, 9);
+          txt('海のプレート', x0 + 79, 92, 9);
+        });
+        caption('矢印はプレートの動く方向');
         return true;
       }
       case 'R8-rika-6-1a': { flask(false); return true; }
@@ -3720,7 +3984,6 @@
     }
   });
 })();
-
   </script>
 
   <!-- ===== Diagrams R7 (auto-integrated) ===== -->
@@ -4422,7 +4685,6 @@ return false;
 }
 });
 })();
-
   </script>
 
   <!-- ===== Diagrams R5 (auto-integrated) ===== -->
@@ -4591,12 +4853,12 @@ return false;
         txt('日本の公衆浴場', 220, 50, 11, accent); txt('Bath in the U.K.', 348, 50, 11, accent);
         txt('Visitors', 92, 83, 11); txt('History', 92, 125, 11); txt('Other facilities', 92, 167, 10);
         txt('families and friends', 220, 83, 10);
-        txt('（　　）', 220, 125, 13, red);
+        txt('【 X 】', 220, 125, 13, red);
         txt('a restaurant / a place for reading', 220, 167, 9);
         txt('tourists', 348, 83, 10);
         txt('about 2,000 years', 348, 125, 10);
         txt('a museum / a restaurant', 348, 167, 9);
-        caption('日本の公衆浴場の History は対話文に情報なし');
+        caption('表の【 X 】にあてはまるものを選ぶ');
         return true;
       }
       case 'R5-eigo-4-4-1':
@@ -4967,7 +5229,7 @@ return false;
         bg();
         txt('資料II：一人あたり年間水使用量（㎥/人）', W / 2, 16, 12);
         const groups = [['アフリカ', [150, 13, 27]], ['ヨーロッパ', [121, 188, 93]]];
-        const labels = ['X：農業用水', '工業用水', 'Y：生活用水'];
+        const labels = ['X', '工業用水', 'Y'];
         const colors = [green, amber, blue];
         groups.forEach((g, gi) => {
           const gx = 70 + gi * 180;
@@ -5040,11 +5302,11 @@ return false;
           const y = 44 + i * 34;
           txt(r[0], 16, y + 8, 9, ink, 'left');
           const w = r[1] * 4.4;
-          rect(196, y, w, 17, i === 0 ? 'rgba(79,70,229,0.6)' : 'rgba(148,163,184,0.55)', null);
-          txt(r[1] + '%', 202 + w, y + 8, 10, i === 0 ? accent : sub, 'left');
+          rect(196, y, w, 17, 'rgba(148,163,184,0.55)', null);
+          txt(r[1] + '%', 202 + w, y + 8, 10, sub, 'left');
         });
         txt('表3：力を入れてほしい道路分野　1位「災害に備えた対策」64.0%／9位「維持管理の充実」28.0%', W / 2, 196, 9, sub);
-        txt('表2で最も多い考え方は「予防保全」の方針に示された考え方', W / 2, 216, 9, sub);
+        txt('「予防保全」＝不具合が生じる前に補修などの対策を講じること', W / 2, 216, 9, sub);
         return true;
       }
       case 'R5-syakai-5-5': { // road patrol team: three-party cooperation diagram
@@ -5073,7 +5335,6 @@ return false;
 
   window.registerExamDiagram(drawR5);
 })();
-
   </script>
 
   <!-- ===== Diagrams R4 (auto-integrated) ===== -->
@@ -5307,16 +5568,32 @@ return false;
         note('棒：降水量／折れ線：気温（a・b・cの特徴は問題文のとおり）');
         return true;
       }
-      case 'R4A-syakai-4-1': { // azimuthal equidistant map centered on Delhi, dashed 10000km circle
+      case 'R4A-syakai-4-1': { // azimuthal equidistant map centered on Delhi (= circle center), dashed 10000km circle
         bg('#e0f2fe');
+        const land = pts => shape(pts, '#fef3c7', '#92400e');
+        // North America: only the Alaska side inside the circle, rest outside (top)
+        land([[95, 20], [170, 14], [205, 38], [180, 66], [140, 60], [110, 42]]);
+        txt(128, 30, '北アメリカ大陸', 9, sub);
+        // South America: entirely outside (left)
+        land([[60, 130], [105, 122], [112, 165], [80, 185], [58, 158]]);
+        txt(85, 202, '南アメリカ大陸', 9, sub);
+        // Antarctica: entirely outside (bottom right)
+        land([[302, 192], [360, 200], [372, 220], [312, 224]]);
+        txt(338, 210, '南極大陸', 9, sub);
         ctx.strokeStyle = accent; ctx.setLineDash([6, 5]); ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(220, 118, 88, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = '#fef3c7'; ctx.strokeStyle = '#92400e';
-        ctx.beginPath(); ctx.moveTo(120, 60); ctx.lineTo(215, 42); ctx.lineTo(300, 60); ctx.lineTo(285, 105); ctx.lineTo(200, 98); ctx.lineTo(140, 108); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(165, 118); ctx.lineTo(215, 116); ctx.lineTo(228, 168); ctx.lineTo(190, 192); ctx.lineTo(168, 152); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(60, 130); ctx.lineTo(105, 122); ctx.lineTo(112, 165); ctx.lineTo(80, 185); ctx.lineTo(58, 158); ctx.closePath(); ctx.fill(); ctx.stroke();
-        dot(220, 88, 'デリー', '#e11d48');
-        txt(150, 130, 'アブジャ', 10, sub); txt(168, 52, 'パリ', 10, sub);
+        // Eurasia / Africa / Australia inside the circle
+        land([[188, 72], [250, 56], [298, 80], [284, 118], [242, 104], [206, 118], [188, 96]]);
+        txt(256, 90, 'ユーラシア', 9, sub);
+        land([[152, 132], [196, 128], [206, 166], [180, 196], [156, 176]]);
+        txt(180, 160, 'アフリカ', 9, sub);
+        land([[264, 150], [299, 145], [304, 169], [274, 177]]);
+        txt(286, 190, 'オーストラリア', 9, sub);
+        // Delhi at the exact center; Abuja ~66px west, Paris ~58px northwest
+        ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(220, 118, 4.5, 0, Math.PI * 2); ctx.fill();
+        txt(220, 134, 'デリー', 10, '#e11d48');
+        pt(154, 120, 'アブジャ', 0, -13);
+        pt(177, 79, 'パリ', -17, -7);
         txt(352, 118, '破線：10000km', 10, accent);
         note('デリー中心の正距方位図法（模式図）');
         return true;
@@ -5806,29 +6083,37 @@ return false;
         note('資料I（問題文の数値）');
         return true;
       }
-      case 'R4B-syakai-5-2': { // pie charts II/III with sectors X/Y/Z (schematic shares, labels only)
+      case 'R4B-syakai-5-2': { // stacked bar charts II/III (X/Y/building materials/Z/other), shares read from the original figure
         bg();
-        function pie(cx, cy, r, title, secs) {
-          txt(cx, cy - r - 14, title, 11, accent);
-          let a0 = -Math.PI / 2;
-          const cols = ['#93c5fd', '#fcd34d', '#fca5a5'];
-          secs.forEach((s, i) => {
-            const a1 = a0 + s[1] / 100 * Math.PI * 2;
-            ctx.fillStyle = cols[i]; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a0, a1); ctx.closePath(); ctx.fill();
-            ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
-            const am = (a0 + a1) / 2;
-            txt(cx + (r * 0.62) * Math.cos(am), cy + (r * 0.62) * Math.sin(am), s[0], 12);
-            a0 = a1;
+        const cols = ['#93c5fd', '#fcd34d', '#a7f3d0', '#fca5a5', '#e2e8f0'];
+        const names = ['X', 'Y', '建築材料等', 'Z', 'その他'];
+        names.forEach((n, i) => {
+          const x = 58 + i * 74;
+          ctx.fillStyle = cols[i]; ctx.fillRect(x, 16, 14, 12);
+          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(x, 16, 14, 12);
+          txt(x + 18, 22, n, 10, ink, 'left');
+        });
+        const rowsData = [
+          ['II 事業所数 1999年', [9, 22, 23, 23, 23]],
+          ['II 事業所数 2016年', [6, 17, 26, 27, 24]],
+          ['III 販売額 1999年', [5, 20, 20, 27, 28]],
+          ['III 販売額 2016年', [3, 20, 27, 26, 24]]
+        ];
+        const x0 = 150, bw = 260;
+        rowsData.forEach((row, ri) => {
+          const y = 48 + ri * 40;
+          txt(x0 - 8, y + 11, row[0], 10, ink, 'right');
+          let cx = x0;
+          row[1].forEach((v, i) => {
+            const w = v / 100 * bw;
+            ctx.fillStyle = cols[i]; ctx.fillRect(cx, y, w, 22);
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(cx, y, w, 22);
+            if (w >= 15) txt(cx + w / 2, y + 11, names[i], 10);
+            cx += w;
           });
-          ctx.strokeStyle = ink;
-        }
-        pie(85, 85, 42, 'II 事業所数 1999年', [['X', 40], ['Y', 35], ['Z', 25]]);
-        pie(85, 185, 42, 'II 2016年', [['X', 34], ['Y', 42], ['Z', 24]]);
-        pie(265, 85, 42, 'III 販売額 1999年', [['X', 38], ['Y', 36], ['Z', 26]]);
-        pie(265, 185, 42, 'III 2016年', [['X', 37], ['Y', 37], ['Z', 26]]);
-        txt(390, 70, 'X・Y・Zには', 10, sub); txt(390, 90, '飲食料品', 10, sub); txt(390, 110, '機械器具', 10, sub); txt(390, 130, '繊維・衣服等', 10, sub);
-        txt(390, 165, '（割合は模式図）', 9, sub);
-        note('資料II・III：卸売業の業種別割合');
+        });
+        [0, 50, 100].forEach(v => txt(x0 + v / 100 * bw, 216, v + '％', 9, sub));
+        note('資料II・III：卸売業の業種別割合（割合は原図からの読み取り概算）');
         return true;
       }
 
@@ -5855,17 +6140,20 @@ return false;
         note('鏡にうつる範囲：Aでは ひざから上のみ見えた');
         return true;
       }
-      case 'R4B-rika-2-1-1': { // dicot stem cross-section: vascular bundles ring, inner G / outer H
+      case 'R4B-rika-2-1-1': { // dicot stem cross-section: vascular bundles ring, outer G / inner H
         bg();
         ctx.beginPath(); ctx.arc(150, 118, 78, 0, Math.PI * 2); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
         ctx.fillStyle = '#fef9c3'; ctx.beginPath(); ctx.arc(150, 118, 52, 0, Math.PI * 2); ctx.fill();
         for (let i = 0; i < 10; i++) {
-          const a = i / 10 * Math.PI * 2;
-          ctx.fillStyle = '#86efac'; ctx.beginPath(); ctx.ellipse(150 + 63 * Math.cos(a), 118 + 63 * Math.sin(a), 9, 6, a, 0, Math.PI * 2); ctx.fill();
+          const a = -Math.PI / 2 + i / 10 * Math.PI * 2;
+          ctx.fillStyle = '#86efac'; ctx.beginPath(); ctx.arc(150 + 63 * Math.cos(a), 118 + 63 * Math.sin(a), 12, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1; ctx.stroke();
         }
-        txt(150, 118, 'G', 16, accent); txt(150, 92, '（内側）', 9, sub);
-        txt(228, 52, 'H（外側）', 11, '#b45309'); poly([[205, 62], [188, 82]], '#b45309', 1.6);
+        // inner circle through bundle centers, splitting each bundle into outer/inner parts
+        ctx.beginPath(); ctx.arc(150, 118, 63, 0, Math.PI * 2); ctx.strokeStyle = sub; ctx.lineWidth = 1.4; ctx.stroke();
+        // top bundle (center 150,55): G = outer part, H = inner part
+        txt(192, 34, 'G（外側）', 11, '#b45309'); poly([[172, 40], [154, 47]], '#b45309', 1.6);
+        txt(96, 40, 'H（内側）', 11, accent); poly([[116, 47], [144, 61]], accent, 1.6);
         txt(150, 216, '双子葉類の茎の断面（図4）', 11, sub);
         txt(330, 90, '維管束が輪の形に並ぶ', 11, sub);
         txt(330, 118, 'デンプンは水に溶けやすい', 11, sub);
@@ -5914,10 +6202,10 @@ return false;
         arrow(362, 78, 340, 92, '#94a3b8', '', 62);
         arrow(340, 143, 362, 158, '#f8fafc', '', 172);
         // plant: four arrows a-d as defined in text
-        arrow(60, 78, 45, 92, '#94a3b8', 'a', 62);
+        arrow(45, 92, 60, 78, '#94a3b8', 'a', 62);
         arrow(95, 78, 108, 92, '#94a3b8', 'b', 62);
         arrow(45, 143, 60, 158, '#f8fafc', 'c', 172);
-        arrow(108, 143, 95, 158, '#f8fafc', 'd', 172);
+        arrow(95, 158, 108, 143, '#f8fafc', 'd', 172);
         txt(78, 30, 'a：植物がXを出す／b：植物がXを取り入れる', 10, sub);
         txt(78, 48, 'c：植物がYを出す／d：植物がYを取り入れる', 10, sub);
         note('図5：気体X（灰色の矢印）と気体Y（白い矢印）の出入り');
@@ -5931,17 +6219,23 @@ return false;
         ctx.fillStyle = '#fca5a5'; ctx.fill();
         txt(220, 18, '炎（赤色）', 11, '#b91c1c');
         ctx.fillStyle = '#94a3b8'; ctx.fillRect(178, 118, 84, 12); ctx.fillRect(182, 148, 76, 12);
-        txt(285, 124, 'ねじf（空気調節）', 11, accent, 'left');
-        txt(285, 154, 'ねじg（ガス調節）', 11, sub, 'left');
-        // rotation arrows F and G (opposite directions)
-        ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(140, 124, 17, -0.4, 2.2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(152, 112); ctx.lineTo(158, 122); ctx.lineTo(147, 124); ctx.closePath(); ctx.fillStyle = '#e11d48'; ctx.fill();
-        txt(140, 152, 'Fの向き', 10, '#e11d48');
-        ctx.strokeStyle = '#0284c7';
-        ctx.beginPath(); ctx.arc(140, 185, 17, 0.4, -2.2, true); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(152, 197); ctx.lineTo(158, 187); ctx.lineTo(147, 185); ctx.closePath(); ctx.fillStyle = '#0284c7'; ctx.fill();
-        txt(140, 216, 'Gの向き（Fと逆）', 10, '#0284c7');
+        // rotation arrows around the tube (vertical axis): F = clockwise seen from above
+        // (front side moves right to left), G = counterclockwise (front side moves left to right)
+        const rotArrow = (cy, dir, color) => {
+          ctx.strokeStyle = color; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.ellipse(220, cy, 50, 14, 0, Math.PI, Math.PI * 2); ctx.stroke();
+          ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.ellipse(220, cy, 50, 14, 0, 0, Math.PI); ctx.stroke();
+          const hx = dir < 0 ? 170 : 270;
+          ctx.beginPath(); ctx.moveTo(hx, cy - 8); ctx.lineTo(hx - 6, cy + 4); ctx.lineTo(hx + 6, cy + 4);
+          ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+        };
+        rotArrow(124, -1, '#e11d48');
+        rotArrow(154, 1, '#0284c7');
+        txt(280, 116, 'Fの向き', 11, '#e11d48', 'left');
+        txt(280, 134, 'ねじf（空気調節）', 10, accent, 'left');
+        txt(280, 148, 'Gの向き', 11, '#0284c7', 'left');
+        txt(280, 166, 'ねじg（ガス調節）', 10, sub, 'left');
         txt(220, 185, 'ガスバーナー（図3）', 11, sub);
         note('点火直後は空気が不足して赤色の炎');
         return true;
@@ -6023,13 +6317,16 @@ return false;
         bg();
         ctx.beginPath(); ctx.arc(200, 175, 120, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
         poly([[60, 175], [360, 175]], ink, 2);
-        pt(200, 175, 'O', 0, 15); pt(80, 175, 'H', 0, 15);
+        pt(200, 175, 'O', 0, 15); pt(140, 175, 'H', 0, 15);
         pt(200, 55, 'C', 0, -13); txt(218, 52, '天頂', 10, sub);
-        pt(150, 82, 'A', -14, -4); pt(178, 62, 'B', 14, -6);
-        pt(140, 175, 'I', 0, 15);
-        poly([[80, 175], [150, 82]], sub, 1.4); poly([[80, 175], [178, 62]], sub, 1.4);
+        pt(131, 77, 'A', -14, -4); pt(173, 58, 'B', -14, -6);
+        pt(255, 175, 'I', 0, 15);
+        poly([[131, 77], [200, 175]], sub, 1.4); poly([[173, 58], [255, 175]], sub, 1.4);
+        poly([[98, 111], [140, 175]], sub, 1.4);
+        ctx.setLineDash([4, 4]); poly([[200, 55], [200, 175]], sub, 1.2); ctx.setLineDash([]);
+        txt(50, 158, '南', 12, accent); txt(372, 158, '北', 12, accent);
         txt(320, 90, 'A・B：春分／夏至の', 10, sub); txt(320, 108, '南中した位置', 10, sub);
-        txt(320, 140, '直線HO上に点I', 10, sub);
+        txt(320, 140, '南からH・O・Iの順', 10, sub);
         note('図6：透明半球を真横から見た図');
         return true;
       }
@@ -6081,7 +6378,6 @@ return false;
     }
   });
 })();
-
   </script>
 
   <!-- ===== Diagrams R6 extra (geometry/lever/beaker) ===== -->
@@ -6385,39 +6681,54 @@ note('この状態でつり合う。次にAを水中に2.0cm沈める（新し�
 return true;
 }
 
-case 'R6-rika-4-4': { // 物体C(17.0N)を完全水没させ定滑車で引く: ばねばかり3.0N
+case 'R6-rika-4-4': { // 物体C(17.0N)を水そうの底の定滑車を介して下向きに引く装置: ばねばかり3.0N
 bg();
-// ceiling / support
-L(90, 30, 360, 30, ink, 3);
-for (let x = 100; x <= 350; x += 25) L(x, 30, x - 8, 18, sub, 1.2);
-// fixed pulley
-C(195, 52, 15, '#e2e8f0', ink);
-C(195, 52, 3.5, ink, null);
-L(195, 37, 195, 30, ink, 2);
-T('定滑車', 195, 12, 11, sub);
-// string: object -> over pulley -> spring scale
-L(180, 150, 180, 52, ink, 1.8);
-L(210, 52, 210, 84, ink, 1.8);
-// spring scale (right side), bottom fixed to floor stand
-R(190, 84, 40, 44, '#e2e8f0');
-T('3.0N', 210, 106, 12, red);
-L(210, 128, 210, 210, ink, 1.8);
-L(150, 210, 270, 210, ink, 2);
-T('ばねばかり', 262, 106, 11, sub, 'left');
 // tank and water
-tank(80, 108, 200, 100, 124);
-// object C fully submerged
-R(146, 150, 68, 40, '#fde68a');
-T('物体C', 180, 170, 13, ink);
-T('物体Cの重さ 17.0N', 180, 224, 12, sub);
-note('水中で完全に沈めた状態。浮かんで静止したときの割合が問い');
+tank(70, 78, 240, 128, 96);
+T('水そう', 92, 88, 11, sub);
+// object C fully submerged, held down by the string
+R(138, 112, 68, 40, '#fde68a');
+T('物体C', 172, 132, 13, ink);
+T('重さ 17.0N', 172, 164, 11, sub);
+// two fixed pulleys on the tank bottom
+[150, 250].forEach(px => {
+C(px, 192, 13, '#e2e8f0', ink);
+C(px, 192, 3.5, ink, null);
+L(px, 205, px, 206, ink, 2);
+});
+T('定滑車', 200, 192, 11, sub);
+// string: object C -> down to pulley 1 -> along the bottom -> pulley 2 -> up out of the tank
+L(163, 152, 163, 192, ink, 1.8);
+L(163, 205, 237, 205, ink, 1.8);
+L(263, 192, 263, 66, ink, 1.8);
+// spring balance above the tank, pulled up
+R(243, 22, 40, 44, '#e2e8f0');
+T('3.0N', 263, 44, 12, red);
+T('ばねばかり', 292, 44, 11, sub, 'left');
+note('物体Cは水中に完全に沈んで静止している');
+return true;
+}
+case 'R6-syakai-3-2': { // 九州地方の略地図: ア=九州北部, イ=東部, ウ=南東部, エ=南西部
+ctx.fillStyle = '#e0f2fe'; ctx.fillRect(0, 0, W, H);
+// Kyushu schematic outline
+P([[190, 25], [255, 35], [275, 75], [265, 130], [240, 195], [195, 210], [175, 165], [185, 120], [155, 85], [165, 45]], '#92400e', 2, true, '#fef3c7');
+// prefectural borders (schematic)
+ctx.setLineDash([4, 3]);
+L(185, 70, 265, 75, '#b45309', 1.4);
+L(225, 73, 225, 155, '#b45309', 1.4);
+L(180, 145, 255, 155, '#b45309', 1.4);
+ctx.setLineDash([]);
+dot(215, 48, 'ア');
+dot(252, 92, 'イ');
+dot(242, 138, 'ウ');
+dot(205, 182, 'エ');
+T('九州地方の略地図', 220, 228, 11, sub);
 return true;
 }
 }
 return false;
 });
 })();
-
   </script>
   <!-- ===== Diagrams R3 (令和3年度) ===== -->
   <script>
@@ -6745,14 +7056,16 @@ return false;
         const X = yr => 56 + (yr - 1965) * 7.2, Y = v => 198 - v * 0.235;
         axes(56, 24, 360, 174, '年', '');
         [1970, 1985, 1995, 2015].forEach(yr => T(String(yr), X(yr), 212, 9, sub));
-        // offshore: peak ~660 around 1985 -> 210 in 2015
-        P([[X(1965), Y(430)], [X(1975), Y(560)], [X(1985), Y(660)], [X(1995), Y(420)], [X(2005), Y(290)], [X(2015), Y(210)]], red, 2.2);
-        // imports: 70 (1965) -> 680 peak (1995) -> 430 (2015)
-        P([[X(1965), Y(70)], [X(1975), Y(300)], [X(1985), Y(520)], [X(1995), Y(680)], [X(2005), Y(560)], [X(2015), Y(430)]], accent, 2.2);
-        // pelagic: peak ~340 around 1970 -> 45 in 2015
-        P([[X(1965), Y(300)], [X(1970), Y(340)], [X(1985), Y(200)], [X(1995), Y(120)], [X(2015), Y(45)]], green, 2.2);
-        // coastal: ~200 -> ~115 gentle decline
-        P([[X(1965), Y(200)], [X(1985), Y(165)], [X(1995), Y(145)], [X(2015), Y(115)]], amber, 2.2);
+        // data points read from the original graph V (5-year steps, 10k tons)
+        const line = (data, col) => P(data.map(d => [X(d[0]), Y(d[1])]), col, 2.2);
+        // offshore
+        line([[1965, 280], [1970, 330], [1975, 445], [1980, 575], [1985, 655], [1990, 610], [1995, 330], [2000, 265], [2005, 250], [2010, 245], [2015, 210]], red);
+        // imports
+        line([[1965, 65], [1970, 75], [1975, 110], [1980, 170], [1985, 230], [1990, 385], [1995, 680], [2000, 590], [2005, 585], [2010, 490], [2015, 430]], accent);
+        // pelagic
+        line([[1965, 175], [1970, 350], [1975, 320], [1980, 220], [1985, 215], [1990, 155], [1995, 95], [2000, 90], [2005, 60], [2010, 55], [2015, 45]], green);
+        // coastal
+        line([[1965, 190], [1970, 190], [1975, 195], [1980, 205], [1985, 235], [1990, 205], [1995, 190], [2000, 165], [2005, 155], [2010, 135], [2015, 115]], amber);
         T('沖合漁業（1985年ごろ約660で最大→2015年約210）', 240, 34, 10, red);
         T('輸入量（1995年約680で最大→2015年約430）', 240, 52, 10, accent);
         T('遠洋漁業（1970年ごろ約340がピーク→約45）', 240, 118, 10, green);
@@ -6921,7 +7234,7 @@ return false;
         band2(74, 'y', 8, 65, 12, 5);
         band2(118, 'z', 17, 50, 20, 8);
         T('（金属／機械／化学／食料品の％）', 356, 168, 9, sub);
-        note('瀬戸内工業地域は化学工業の割合が高い（問題文の着目点）');
+        note('II・IIIのX〜Z、x〜zは京浜・瀬戸内・中京のいずれか');
         return true;
       }
       case 'R3B-syakai-3-3-1':
@@ -6955,7 +7268,7 @@ return false;
         dot(216, 128, 'N', red); T('ンジャメナ', 216, 148, 11, ink);
         dot(318, 62, 'U', green); T('ウランバートル', 318, 40, 11, ink);
         dot(344, 136, 'M', accent); T('マニラ', 372, 122, 11, ink);
-        T('内陸の都市と海に近い都市', 96, 66, 10, sub);
+        T('4国の首都の位置', 96, 66, 10, sub);
         note('II 雨温図：ロンドン気温5〜18℃・年中降水／ンジャメナ夏に降水集中／ウランバートル年較差大／マニラ降水量多');
         return true;
       }
@@ -6967,7 +7280,7 @@ return false;
           ['', '人口（千人）', 'GDP（百万ドル）', '羊（千頭）', '米（千t）'],
           ['A', '108,117', '313,595', '30', '19,276'],
           ['B', '67,530', '2,631,228', '34,832', '―'],
-          ['C', '3,225', '11,135', '―', '―']
+          ['C', '3,225', '11,135', '30,110', '―']
         ];
         const colX = [18, 52, 142, 262, 338], colW = [34, 90, 120, 76, 84], rowH = 34;
         rows.forEach((r, ri) => {
@@ -7601,7 +7914,7 @@ return false;
     }
   });
 })();
-</script>
+  </script>
 
   <!-- ===== Diagrams R2 (令和2年度) ===== -->
   <script>
@@ -7932,18 +8245,19 @@ return false;
       }
       case 'R2A-syakai-2-3': { // 資料III Kamaishi: bars = production, line = share
         bg();
-        const X = yr => 56 + (yr - 1940) * 7.9, Yp = v => 196 - v * 0.088, Ys = v => 196 - v * 9.6;
+        const X = yr => 56 + (yr - 1940) * 7.6, Yp = v => 196 - v * 0.088, Ys = v => 196 - v * 9.6;
         axes(56, 26, 356, 170, '年', '');
-        const prod = [[1940, 500], [1945, 20], [1950, 400], [1955, 650], [1960, 900], [1965, 1100], [1970, 1400], [1975, 1700], [1980, 1500], [1985, 1400]];
-        prod.forEach(p => { ctx.fillStyle = 'rgba(100,116,139,0.55)'; ctx.fillRect(X(p[0]) - 9, Yp(p[1]), 18, 196 - Yp(p[1])); });
-        const share = [[1940, 5], [1945, 3], [1948, 16], [1952, 9], [1960, 5], [1970, 2.5], [1980, 2], [1985, 2]];
+        // values read from the original graph (approx., production in 1000t)
+        const prod = [[1941, 370], [1945, 50], [1946, 0], [1951, 400], [1956, 560], [1961, 900], [1966, 1330], [1971, 1550], [1976, 1680], [1981, 1150], [1984, 1370]];
+        prod.forEach(p => { ctx.fillStyle = 'rgba(100,116,139,0.55)'; ctx.fillRect(X(p[0]) - 8, Yp(p[1]), 16, 196 - Yp(p[1])); });
+        const share = [[1941, 9], [1948, 17], [1951, 10], [1956, 8], [1961, 5], [1966, 3], [1971, 2], [1984, 2]];
         P(share.map(p => [X(p[0]), Ys(p[1])]), red, 2.4);
         share.forEach(p => C(X(p[0]), Ys(p[1]), 3.4, red));
         T('棒：生産量（右軸・千t）', 130, 14, 11, sub);
         T('折れ線：全国に占める割合（左軸・％）', 316, 14, 11, red);
         [0, 8, 16].forEach(v => T(String(v), 42, Ys(v), 9, sub));
         [0, 1000, 1700].forEach(v => T(String(v), 424, Yp(v), 9, sub));
-        [1940, 1960, 1980].forEach(v => T(String(v), X(v), 210, 9, sub));
+        [1941, 1951, 1961, 1971, 1981].forEach(v => T(String(v), X(v), 210, 9, sub));
         note('資料III 釜石製鉄所の生産量と割合の推移（模式図）');
         return true;
       }
@@ -8173,22 +8487,18 @@ return false;
           [0, 1, 2].forEach(i => { ctx.beginPath(); ctx.ellipse(x + 62, 118, 26 + i * 15, 18 + i * 11, 0, 0, Math.PI * 2); ctx.stroke(); });
           ctx.strokeStyle = blue; ctx.lineWidth = 1.6;
           ctx.beginPath(); ctx.moveTo(x + 150, 56); ctx.quadraticCurveTo(x + 128, 110, x + 148, 172); ctx.stroke();
-          T('卍', x + 118, 96, 14, ink);
-          T('金峯山寺', x + 118, 114, 9, sub);
+          T('卍', x + 118, 100, 14, ink);
+          T('金峯山寺', x + 118, 118, 9, sub);
+          T('〒', x + 48, 156, 13, ink);
           if (withMark) {
-            R(x + 128, 122, 20, 20, '#fef3c7', red);
-            T('？', x + 138, 132, 13, red);
-            T('公共施設の記号', x + 118, 158, 9, red);
-          } else {
-            ctx.setLineDash([4, 3]); ctx.strokeStyle = sub; ctx.lineWidth = 1.4;
-            ctx.strokeRect(x + 128, 122, 20, 20); ctx.setLineDash([]);
-            T('記号がない', x + 118, 158, 9, sub);
+            // school map symbol just north of the temple hall (as in the original II)
+            T('文', x + 118, 76, 14, ink);
           }
           ctx.strokeStyle = ink;
         }
-        topo(24, 'I 現在の地形図', false);
-        topo(240, 'II 古い地形図', true);
-        note('吉野町の地形図：IIにあった公共的な施設の記号が I では消えている');
+        topo(24, 'I 現在の地形図（令和元年発行）', false);
+        topo(240, 'II 古い地形図（平成7年発行）', true);
+        note('吉野町のほぼ同じ地域を示した地形図（模式図）');
         return true;
       }
       case 'R2B-syakai-3-3': { // cherry-blossom isochrone map of Japan
@@ -9028,48 +9338,77 @@ return false;
       }
 
       // ================= 理科 A =================
-      case 'H31A-rika-4-1': { // Fig.1 apparatus: U-magnet around BC, copper wire ABCD on supports E,F, rod PQ + weight, graph Fig.2 data
+      case 'H31A-rika-4-1':
+      case 'H31A-rika-4-3': { // Fig.1 apparatus (BC+magnet left, ends A/D right, rod PQ right of E) + circuit connections
         bg();
+        T('左', 20, 14, 13, sub); T('右', 420, 14, 13, sub);
         // U-shaped magnet (N left, S right) at left; BC passes between the poles
-        R(28, 52, 24, 108, '#fee2e2', ink); T('N極', 40, 40, 11, red);
-        R(104, 52, 24, 108, '#dbeafe', ink); T('S極', 116, 40, 11, blue);
-        T('U字型磁石', 78, 178, 10, sub);
+        R(28, 40, 24, 76, '#fee2e2', ink); T('N極', 40, 28, 11, red);
+        R(104, 40, 24, 76, '#dbeafe', ink); T('S極', 116, 28, 11, blue);
+        T('U字型磁石', 78, 128, 10, sub);
         // copper wire: BC vertical between poles, AB top bar, CD bottom bar
-        L(78, 74, 78, 138, amber, 4);                    // BC
-        L(78, 74, 396, 74, amber, 3);                    // BA extended to A (right end)
-        L(78, 138, 396, 138, amber, 3);                  // CD extended to D (right end)
-        T('B', 66, 66, 12); T('C', 66, 148, 12);
-        T('A', 404, 74, 13); T('D', 404, 138, 13);
-        T('コの字型の銅線', 250, 56, 11, amber);
+        L(78, 56, 78, 104, amber, 4);                    // BC
+        L(78, 56, 396, 56, amber, 3);                    // BA extended to A (right end)
+        L(78, 104, 396, 104, amber, 3);                  // CD extended to D (right end)
+        T('B', 66, 48, 12); T('C', 66, 116, 12);
+        T('A', 404, 56, 13); T('D', 404, 104, 13);
+        T('コの字型の銅線', 250, 40, 11, amber);
         // supports E (on AB) and F (on CD): Y-shaped wires on stands
-        C(215, 74, 4.5, accent); C(215, 138, 4.5, accent);
-        L(215, 138, 215, 168, accent, 2); L(200, 168, 230, 168, accent, 2);
-        T('E（支点）', 215, 60, 11, accent); T('F（支点）', 248, 128, 11, accent);
-        // rod PQ across AB and CD, weight hanging at its center
-        L(312, 66, 312, 146, green, 5);
-        T('P', 300, 60, 12, green); T('Q', 300, 152, 12, green);
-        L(312, 106, 312, 122, green, 1.6);
-        C(312, 134, 9, ink); T('おもり', 344, 128, 10, sub); T('1.2g', 344, 142, 10, sub);
-        T('軽い棒PQ', 356, 100, 10, green);
+        C(215, 56, 4.5, accent); C(215, 104, 4.5, accent);
+        L(215, 104, 215, 124, accent, 2); L(200, 124, 230, 124, accent, 2);
+        T('E（支点）', 215, 44, 11, accent); T('F（支点）', 248, 96, 11, accent);
+        // rod PQ across AB and CD (right of E/F), weight hanging at its center
+        L(312, 48, 312, 112, green, 5);
+        T('P', 300, 42, 12, green); T('Q', 300, 118, 12, green);
+        L(312, 80, 312, 92, green, 1.6);
+        C(312, 101, 8, ink); T('おもり', 344, 95, 10, sub); T('1.2g', 344, 109, 10, sub);
+        T('軽い棒PQ', 356, 72, 10, green);
         // distance x: E to P along AB
-        L(215, 34, 312, 34, red, 1.8);
-        L(215, 28, 215, 40, red, 1.8); L(312, 28, 312, 40, red, 1.8);
-        T('EP間の長さ x〔cm〕', 264, 20, 11, red);
-        note('図1の装置：電源装置・電流計・電圧計・端子a,b,c・抵抗R1（2.5Ω）を接続');
+        L(215, 24, 312, 24, red, 1.8);
+        L(215, 18, 215, 30, red, 1.8); L(312, 18, 312, 30, red, 1.8);
+        T('EP間の長さ x〔cm〕', 264, 12, 11, red);
+        // circuit connections (Fig.1): power + -> terminal a -> ammeter -> terminal b -> R1 -> terminal c -> F-side wire;
+        // E-side wire -> power - ; voltmeter between terminals b and c
+        T('回路の接続（A：電流計、V：電圧計）', 128, 150, 11, accent);
+        const cy = 174;
+        R(14, 158, 54, 32, '#fff7ed', ink);
+        T('電源', 34, cy, 10, ink); T('＋', 58, cy - 8, 12, red); T('－', 58, cy + 9, 12, blue);
+        L(68, cy, 79, cy, ink, 2);
+        C(92, cy, 4, ink); T('a', 92, cy + 16, 12); T('端子', 92, cy - 16, 9, sub);
+        L(96, cy, 115, cy, ink, 2);
+        C(128, cy, 13, '#ffffff', ink); T('A', 128, cy, 13, accent);
+        L(141, cy, 160, cy, ink, 2);
+        C(164, cy, 4, ink); T('b', 164, cy + 16, 12);
+        L(168, cy, 184, cy, ink, 2);
+        R(184, cy - 10, 40, 20, '#fef9c3', ink); T('R1', 204, cy, 11); T('2.5Ω', 204, cy + 22, 10, sub);
+        L(224, cy, 240, cy, ink, 2);
+        C(244, cy, 4, ink); T('c', 244, cy + 16, 12);
+        L(248, cy, 264, cy, ink, 2);
+        R(264, cy - 12, 92, 24, '#eef2ff', ink); T('点F側のY字型針金', 310, cy, 10);
+        // voltmeter between b and c (above the chain)
+        L(164, cy, 164, 140, ink, 1.6); L(164, 140, 193, 140, ink, 1.6);
+        L(244, cy, 244, 140, ink, 1.6); L(244, 140, 215, 140, ink, 1.6);
+        C(204, 140, 11, '#ffffff', ink); T('V', 204, 140, 12, accent);
+        // return wire: E-side wire back to the power supply minus terminal
+        R(120, 204, 92, 24, '#eef2ff', ink); T('点E側のY字型針金', 166, 216, 10);
+        L(310, cy + 12, 310, 216, ink, 1.6); L(310, 216, 212, 216, ink, 1.6);
+        L(120, 216, 84, 216, ink, 1.6); L(84, 216, 84, cy + 9, ink, 1.6); L(84, cy + 9, 68, cy + 9, ink, 1.6);
         return true;
       }
-      case 'H31A-rika-4-4': { // Fig.3/Fig.4: wire X below BC; directions a(up) b(left) c(down) d(right) around point G on BC
+      case 'H31A-rika-4-4': { // Fig.3/Fig.4: BC from C (near, lower-left) to B (far, upper-right); current X below BC, near to far (same direction as C to B); directions a-d around G
         bg();
-        // copper wire BC (slanted, seen from the front)
-        L(96, 52, 330, 104, amber, 5);
-        T('銅線BC', 120, 34, 12, amber);
+        // copper wire BC: C at the near end (lower-left), B at the far end (upper-right)
+        L(96, 104, 330, 52, amber, 5);
+        T('銅線BC', 150, 40, 12, amber);
+        T('C（手前側）', 78, 122, 11, amber);
+        T('B（奥側）', 348, 40, 11, amber);
         const G = [213, 78];
         C(G[0], G[1], 5, red); T('点G', 232, 62, 12, red);
-        // parallel wire below carrying current X (arrow = direction of current X, as in Fig.3)
-        L(66, 148, 300, 196, ink, 3);
-        P([[300, 196], [282, 196], [292, 182]], ink, 2, true, ink);
-        T('電流X', 96, 168, 12, ink);
-        T('BCと平行な導線', 120, 190, 10, sub);
+        // parallel wire below BC carrying current X from near to far (arrow toward the far end, same direction as C to B)
+        L(66, 196, 300, 148, ink, 3);
+        P([[300, 148], [284, 146], [292, 160]], ink, 2, true, ink);
+        T('電流X（手前から奥へ）', 118, 190, 11, ink);
+        T('BCと平行な導線', 118, 208, 10, sub);
         // direction cross at G (Fig.4): a up, b left, c down, d right
         L(G[0], G[1] - 8, G[0], G[1] - 34, blue, 2.2); P([[G[0], G[1] - 40], [G[0] - 5, G[1] - 30], [G[0] + 5, G[1] - 30]], blue, 1.6, true, blue);
         T('a', G[0], G[1] - 50, 13, blue);
@@ -9079,9 +9418,9 @@ return false;
         T('b', G[0] - 52, G[1], 13, blue);
         L(G[0] + 10, G[1], G[0] + 36, G[1], blue, 2.2); P([[G[0] + 42, G[1]], [G[0] + 32, G[1] - 5], [G[0] + 32, G[1] + 5]], blue, 1.6, true, blue);
         T('d', G[0] + 54, G[1], 13, blue);
-        T('図4：点Gのまわりの向き', 356, 40, 11, sub);
-        T('a＝上、b＝左、c＝下、d＝右', 356, 58, 11, sub);
-        note('実験2：U字型磁石と棒PQを取り外し、BCの真下に導線を置いた');
+        T('図4：点Gのまわりの向き', 336, 196, 11, sub);
+        T('a＝上、b＝左、c＝下、d＝右', 336, 214, 11, sub);
+        note('実験2：磁石と棒PQを取り外し、BCの真下に導線を置いた');
         return true;
       }
       case 'H31A-rika-5-1': { // transparent hemisphere (Fig.2): sun path P-A..G-R on the dome + arc-length table
@@ -9275,94 +9614,149 @@ return false;
         note('図2のグラフ（問題文に書かれた変化）');
         return true;
       }
-      case 'H31B-rika-5-1-1': { // outcrop Fig.1: layers a-g, upper layers flat, lower e/f/g folded (anticline), fault XY
+      case 'H31B-rika-5-1-1': { // outcrop Fig.1: layers a-g, e/f/g folded, fault XY with the east side shifted up (b layer higher on the east)
         bg();
-        const x0 = 56, x1 = 356, y0 = 34;
-        const layerH = [20, 14, 24, 24, 26, 24, 22];     // a..g band heights (upper part)
+        const x0 = 56, x1 = 356, y0 = 40;
+        const layerH = [20, 14, 24, 24, 26, 24, 22];     // a..g band heights
         const fills = ['#fde68a', '#78716c', '#bfdbfe', '#d6d3d1', '#a7f3d0', '#fca5a5', '#c4b5fd'];
-        // upper flat layers a-d (left of / above the fold), drawn as bands with slight fault offset
         let yy = y0;
         const tops = [];
         for (let i = 0; i < 7; i++) { tops.push(yy); yy += layerH[i]; }
-        // a-d: horizontal bands
-        for (let i = 0; i < 4; i++) {
-          ctx.fillStyle = fills[i]; ctx.fillRect(x0, tops[i], x1 - x0, layerH[i]);
-          ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.strokeRect(x0, tops[i], x1 - x0, layerH[i]);
-        }
-        // e-g: folded bands (arch upward in the middle) drawn as filled paths
         function band(topFn, hgt, fill) {
           ctx.beginPath();
           for (let x = x0; x <= x1; x += 10) { const y = topFn(x); x === x0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
           for (let x = x1; x >= x0; x -= 10) { ctx.lineTo(x, topFn(x) + hgt); }
           ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
         }
-        const arch = x => tops[4] - 34 * Math.exp(-Math.pow((x - 215) / 95, 2)); // anticline crest near center
-        band(arch, layerH[4], fills[4]);
-        band(x => arch(x) + layerH[4], layerH[5], fills[5]);
-        band(x => arch(x) + layerH[4] + layerH[5], layerH[6], fills[6]);
-        // fault XY: from X (top, ~1/3 from left) down to Y (bottom center), layers offset across it
-        L(168, y0 - 4, 224, 196, red, 2.4);
-        T('X', 168, y0 - 12, 13, red); T('Y', 232, 206, 13, red);
-        // layer labels on the right
+        function drawLayers(dy) {
+          for (let i = 0; i < 4; i++) {
+            ctx.fillStyle = fills[i]; ctx.fillRect(x0, tops[i] + dy, x1 - x0, layerH[i]);
+            ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.strokeRect(x0, tops[i] + dy, x1 - x0, layerH[i]);
+          }
+          const arch = x => tops[4] + dy - 34 * Math.exp(-Math.pow((x - 215) / 95, 2));
+          band(arch, layerH[4], fills[4]);
+          band(x => arch(x) + layerH[4], layerH[5], fills[5]);
+          band(x => arch(x) + layerH[4] + layerH[5], layerH[6], fills[6]);
+        }
+        // fault XY from (168, y0) to (224, 200); east (right) side shifted up by 14px
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(x0, 20); ctx.lineTo(168, 20); ctx.lineTo(224, 200); ctx.lineTo(x0, 200); ctx.closePath(); ctx.clip();
+        drawLayers(0);
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(168, 20); ctx.lineTo(x1, 20); ctx.lineTo(x1, 200); ctx.lineTo(224, 200); ctx.closePath(); ctx.clip();
+        drawLayers(-14);
+        ctx.restore();
+        L(168, y0 - 6, 224, 200, red, 2.4);
+        T('X', 160, y0 - 14, 13, red); T('Y', 232, 208, 13, red);
         const labels = ['a層', 'b層', 'c層', 'd層', 'e層', 'f層', 'g層'];
-        const labelY = [tops[0] + 10, tops[1] + 7, tops[2] + 12, tops[3] + 12, tops[4] + 26, tops[5] + 34, tops[6] + 40];
+        const labelY = [tops[0] - 4, tops[1] - 7, tops[2] - 2, tops[3] - 2, tops[4] + 12, tops[5] + 20, tops[6] + 26];
         labels.forEach((s, i) => T(s, 380, labelY[i], 11, ink));
-        T('西', x0, 222, 12, sub); T('東', x1, 222, 12, sub);
+        T('西', x0, 216, 12, sub); T('東', x1, 216, 12, sub);
         T('図1：露頭の模式図', W / 2, 14, 12, accent);
-        note('下部のe・f・g層は波打つように曲がり（褶曲）、XY面でずれている（断層）');
+        note('e・f・g層は褶曲し、XY面の東側の地層が西側より上にずれている');
         return true;
       }
-      case 'H31B-rika-6-1': { // prism refraction (Fig.4 premise only): right isosceles triangle prism, ray at 45° to point Y, screen A-M
+      case 'H31B-rika-6-1': { // Fig.3 (left): air ratios 1:1, 3:2, 5:2 -> material 3:5, 3:4, 1:1. Fig.4 (right): prism legs 9 grid units, right angle top-right, Y 3 right/3 down from top-left, ray 45 deg, screen 2 units right of prism, A 3 units above top edge, A-M every 1 unit
         bg();
-        // graph-paper feel
-        for (let gx = 30; gx <= 400; gx += 18) L(gx, 16, gx, 224, '#e2e8f0', 0.8);
-        for (let gy = 16; gy <= 224; gy += 18) L(30, gy, 400, gy, '#e2e8f0', 0.8);
-        // prism cross-section: right isosceles triangle, right angle at bottom-right
-        const TL = [150, 56], BR = [336, 190];
-        P([TL, [BR[0], TL[1]], BR], blue, 2.4, true, 'rgba(56,189,248,0.15)');
-        // right-angle mark at BR corner (top-left of the corner)
-        L(BR[0] - 14, BR[1], BR[0] - 14, BR[1] - 14, blue, 1.6); L(BR[0] - 14, BR[1] - 14, BR[0], BR[1] - 14, blue, 1.6);
-        T('角柱（断面は直角二等辺三角形）', 243, 36, 11, blue);
-        T('直角の頂点', BR[0] - 6, BR[1] + 14, 10, sub);
-        // point Y on the hypotenuse
-        const Yp = [150 + (336 - 150) * 0.35, 56 + (190 - 56) * 0.35];
-        C(Yp[0], Yp[1], 4.5, red); T('点Y', Yp[0] - 16, Yp[1] - 12, 12, red);
-        // incident ray: from lower-left at 45° toward Y (premise of Fig.4)
-        const start = [Yp[0] - 88, Yp[1] + 88];
-        L(start[0], start[1], Yp[0], Yp[1], red, 2.6);
-        P([[Yp[0], Yp[1]], [Yp[0] - 14, Yp[1] + 2], [Yp[0] - 2, Yp[1] + 14]], red, 1.6, true, red);
-        T('入射光（45°）', start[0] + 6, start[1] + 14, 11, red);
-        T('空気', 76, 60, 11, sub);
-        // screen at the right with points A (top) .. M (bottom)
-        L(392, 26, 392, 216, ink, 2.6);
-        T('スクリーン', 392, 14, 10, sub);
+        // --- Fig.3 ---
+        T('図3 入射光と屈折光', 104, 14, 12, accent);
+        for (let gx = 20; gx <= 190; gx += 10) L(gx, 20, gx, 190, '#e2e8f0', 0.7);
+        for (let gy = 20; gy <= 190; gy += 10) L(20, gy, 190, gy, '#e2e8f0', 0.7);
+        const Xp = [100, 100];
+        L(18, 100, 192, 100, ink, 2.2);
+        T('空気', 170, 84, 11, sub); T('直方体', 170, 124, 11, sub);
+        // incident rays (air, horizontal:vertical = 1:1, 3:2, 5:2)
+        L(30, 30, Xp[0], Xp[1], red, 2);
+        L(25, 50, Xp[0], Xp[1], red, 2);
+        L(25, 70, Xp[0], Xp[1], red, 2);
+        // refracted rays (material, horizontal:vertical = 3:5, 3:4, 1:1)
+        L(Xp[0], Xp[1], 136, 160, blue, 2);
+        L(Xp[0], Xp[1], 145, 160, blue, 2);
+        L(Xp[0], Xp[1], 160, 160, blue, 2);
+        C(Xp[0], Xp[1], 4, ink); T('点X', 116, 90, 11, ink);
+        T('入射光', 38, 92, 10, red); T('屈折光', 56, 182, 10, blue);
+        // --- Fig.4 ---
+        T('図4 角柱とスクリーン', 322, 14, 12, accent);
+        for (let gx = 226; gx <= 408; gx += 13) L(gx, 20, gx, 196, '#e2e8f0', 0.7);
+        for (let gy = 25; gy <= 194; gy += 13) L(218, gy, 414, gy, '#e2e8f0', 0.7);
+        const TL = [252, 64], TR = [369, 64], BRp = [369, 181];
+        P([TL, TR, BRp], blue, 2.4, true, 'rgba(56,189,248,0.15)');
+        L(TR[0] - 12, TR[1], TR[0] - 12, TR[1] + 12, blue, 1.6);
+        L(TR[0] - 12, TR[1] + 12, TR[0], TR[1] + 12, blue, 1.6);
+        T('直角', 342, 52, 10, sub);
+        T('角柱', 340, 120, 11, blue); T('空気', 268, 150, 11, sub);
+        const Yp = [291, 103];
+        C(Yp[0], Yp[1], 4.5, red); T('点Y', 272, 94, 11, red);
+        L(226, 168, Yp[0], Yp[1], red, 2.4);
+        P([[Yp[0], Yp[1]], [Yp[0] - 13, Yp[1] + 1], [Yp[0] - 1, Yp[1] + 13]], red, 1.6, true, red);
+        T('入射光', 234, 188, 10, red);
+        L(395, 18, 395, 188, ink, 2.4);
         const pts = 'ABCDEFGHIJKLM';
         for (let i = 0; i < 13; i++) {
-          const y = 34 + i * 14.5;
-          C(392, y, 2.6, ink);
-          if (i % 3 === 0 || i === 12) T(pts[i], 408, y, 10, ink);
+          const y = 25 + i * 13;
+          C(395, y, 2.6, ink);
+          T(pts[i], 410, y, 10, ink);
         }
-        note('図4の前提のみを描いた模式図（屈折後の光の進み方は自分で考える）');
+        T('スクリーン', 395, 204, 10, sub);
+        note('屈折後の光の進み方は、図3のマス目の関係を使って自分で考える');
         return true;
       }
-
       case 'H31B-rika-5-4-1':
       case 'H31B-rika-5-4-2':
-      case 'H31B-rika-5-4-3': { // fig.2 flow of events forming the outcrop
+      case 'H31B-rika-5-4-3': { // Fig.1 outcrop (east side shifted up across XY) + Fig.2 flow of events
         bg();
-        T('図2 露頭ができる過程のできごと', W / 2, 14, 12, ink);
-        const steps = ['g層が堆積する。', 'I', 'II', 'd層、c層、b層、a層の順に堆積する。', 'III'];
-        steps.forEach((s, i) => {
-          const y = 28 + i * 38;
-          const blank = (s === 'I' || s === 'II' || s === 'III');
-          R(70, y, 300, 24, blank ? '#e0e7ff' : '#f1f5f9', ink);
-          T(s, W / 2, y + 12, 12, blank ? accent : ink);
-          if (i < steps.length - 1) P([[212, y + 26], [228, y + 26], [220, y + 36]], ink, 1.6, true, ink);
+        T('図1 露頭', 92, 14, 12, accent);
+        T('図2 露頭ができる過程', 320, 14, 12, accent);
+        // outcrop (left)
+        const x0 = 16, x1 = 168, y0 = 42;
+        const layerH = [16, 11, 19, 19, 21, 19, 18];
+        const fills = ['#fde68a', '#78716c', '#bfdbfe', '#d6d3d1', '#a7f3d0', '#fca5a5', '#c4b5fd'];
+        let yy = y0;
+        const tops = [];
+        for (let i = 0; i < 7; i++) { tops.push(yy); yy += layerH[i]; }
+        function band(topFn, hgt, fill) {
+          ctx.beginPath();
+          for (let x = x0; x <= x1; x += 8) { const y = topFn(x); x === x0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+          for (let x = x1; x >= x0; x -= 8) { ctx.lineTo(x, topFn(x) + hgt); }
+          ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.1; ctx.stroke();
+        }
+        function drawLayers(dy) {
+          for (let i = 0; i < 4; i++) {
+            ctx.fillStyle = fills[i]; ctx.fillRect(x0, tops[i] + dy, x1 - x0, layerH[i]);
+            ctx.strokeStyle = ink; ctx.lineWidth = 1.1; ctx.strokeRect(x0, tops[i] + dy, x1 - x0, layerH[i]);
+          }
+          const arch = x => tops[4] + dy - 24 * Math.exp(-Math.pow((x - 95) / 55, 2));
+          band(arch, layerH[4], fills[4]);
+          band(x => arch(x) + layerH[4], layerH[5], fills[5]);
+          band(x => arch(x) + layerH[4] + layerH[5], layerH[6], fills[6]);
+        }
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(x0, 24); ctx.lineTo(76, 24); ctx.lineTo(112, 172); ctx.lineTo(x0, 172); ctx.closePath(); ctx.clip();
+        drawLayers(0);
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(76, 24); ctx.lineTo(x1, 24); ctx.lineTo(x1, 172); ctx.lineTo(112, 172); ctx.closePath(); ctx.clip();
+        drawLayers(-11);
+        ctx.restore();
+        L(76, y0 - 6, 112, 172, red, 2.2);
+        T('X', 68, 30, 12, red); T('Y', 120, 184, 12, red);
+        const labels = ['a層', 'b層', 'c層', 'd層', 'e層', 'f層', 'g層'];
+        const labelY = [tops[0] - 3, tops[1] - 5, tops[2] - 1, tops[3] - 1, tops[4] + 10, tops[5] + 14, tops[6] + 18];
+        labels.forEach((s, i) => T(s, 188, labelY[i], 10, ink));
+        T('西', 20, 184, 11, sub); T('東', 164, 184, 11, sub);
+        // flow (right)
+        const steps = [['g層が堆積する。'], ['I'], ['II'], ['d層、c層、b層、a層の順に', '堆積する。'], ['III']];
+        steps.forEach((lines, i) => {
+          const y = 30 + i * 38;
+          const blank = (lines[0] === 'I' || lines[0] === 'II' || lines[0] === 'III');
+          R(216, y, 208, 26, blank ? '#e0e7ff' : '#f1f5f9', ink);
+          lines.forEach((s, k) => T(s, 320, y + 13 + (k - (lines.length - 1) / 2) * 13, lines.length > 1 ? 10.5 : 12, blank ? accent : ink));
+          if (i < steps.length - 1) P([[312, y + 28], [328, y + 28], [320, y + 37]], ink, 1.6, true, ink);
         });
-        note('I〜IIIにあてはまる文をア〜カから選ぶ');
+        note('図1：XY面の東側の地層が西側より上にずれている');
         return true;
       }
-
       case 'H31B-rika-1-1': { // recorded moon: first quarter high in the south, 18:00
         bg();
         T('図 12月15日 午後6時の月の形と位置', W / 2, 16, 12, ink);
@@ -9386,7 +9780,7 @@ return false;
     }
   });
 })();
-</script>
+  </script>
 
   <!-- ===== Diagrams H30 (平成30年度) ===== -->
   <script>
@@ -9760,25 +10154,36 @@ return false;
         note('図1と表2から読み取れる値（12時から18時まで水蒸気量は一定）');
         return true;
       }
-      case 'H30A-rika-5-4': { // fig.5 coastlines at A-D (sea/land arrangement only)
+      case 'H30A-rika-5-4': { // fig.5 coastlines at A-D: A sea west, B sea north, C diagonal coast with sea NW, D diagonal coast with sea SE
         bg();
         function coast(x, y, label, seaDir) {
           R(x, y, 168, 74, '#fef3c7', ink);
           ctx.fillStyle = '#bae6fd';
           if (seaDir === 'W') ctx.fillRect(x + 1, y + 1, 82, 72);
           if (seaDir === 'N') ctx.fillRect(x + 1, y + 1, 166, 36);
-          if (seaDir === 'S') ctx.fillRect(x + 1, y + 37, 166, 36);
+          if (seaDir === 'NW' || seaDir === 'SE') {
+            // diagonal coastline from (x+105, y) to (x+45, y+74), running NE-SW
+            ctx.beginPath();
+            if (seaDir === 'NW') {
+              ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + 105, y + 1); ctx.lineTo(x + 45, y + 73); ctx.lineTo(x + 1, y + 73);
+            } else {
+              ctx.moveTo(x + 105, y + 1); ctx.lineTo(x + 167, y + 1); ctx.lineTo(x + 167, y + 73); ctx.lineTo(x + 45, y + 73);
+            }
+            ctx.closePath(); ctx.fill();
+            L(x + 105, y, x + 45, y + 74, ink, 1.6);
+          }
           ctx.strokeStyle = ink; ctx.lineWidth = 1.4; ctx.strokeRect(x, y, 168, 74);
-          const px = seaDir === 'W' ? x + 84 : x + 84, py = seaDir === 'W' ? y + 37 : (seaDir === 'N' ? y + 37 : y + 37);
-          C(px, py, 5, red);
+          C(x + 75, y + 37, 5, red);
           T(label, x + 14, y + 14, 14, accent);
-          T('海', seaDir === 'W' ? x + 40 : x + 84, seaDir === 'W' ? y + 60 : (seaDir === 'N' ? y + 18 : y + 56), 11, blue);
-          T('陸', seaDir === 'W' ? x + 126 : x + 84, seaDir === 'W' ? y + 60 : (seaDir === 'N' ? y + 56 : y + 18), 11, amber);
+          if (seaDir === 'W') { T('海', x + 40, y + 60, 11, blue); T('陸', x + 126, y + 60, 11, amber); }
+          if (seaDir === 'N') { T('海', x + 84, y + 18, 11, blue); T('陸', x + 84, y + 56, 11, amber); }
+          if (seaDir === 'NW') { T('海', x + 34, y + 22, 11, blue); T('陸', x + 130, y + 56, 11, amber); }
+          if (seaDir === 'SE') { T('陸', x + 34, y + 22, 11, amber); T('海', x + 130, y + 56, 11, blue); }
         }
         coast(24, 26, 'A', 'W');
         coast(248, 26, 'B', 'N');
-        coast(24, 122, 'C', 'W');
-        coast(248, 122, 'D', 'S');
+        coast(24, 122, 'C', 'NW');
+        coast(248, 122, 'D', 'SE');
         T('図5：A〜D付近の海岸線（赤点が各地点）', W / 2, 12, 11, sub);
         note('昼は海風・夜は陸風が吹く地点Pはどれか');
         return true;
@@ -10180,14 +10585,14 @@ return false;
         note('プレートの断面 a〜d（矢印はプレートの動きの向き）');
         return true;
       }
-      case 'H30B-rika-6-1-1': { // fig.1 south sky (Betelgeuse near meridian) + fig.2 north sky (Phecda at A)
+      case 'H30B-rika-6-1-1': { // fig.1 south sky (Betelgeuse on the meridian, other Orion stars to the west/right) + fig.2 north sky (Phecda at A)
         bg();
         // Fig.1 south sky
         R(16, 30, 196, 150, '#0f172a', ink);
         L(114, 36, 114, 174, '#94a3b8', 1.6, [6, 4]); T('子午線', 114, 196, 10, sub);
         L(22, 174, 206, 174, '#94a3b8', 1.6);
-        C(96, 96, 5, '#fde68a', amber); T('ベテルギウス', 66, 78, 10, '#fde68a');
-        [[150, 60], [176, 120], [60, 140], [140, 150]].forEach(p => C(p[0], p[1], 2, '#e2e8f0', null));
+        C(114, 96, 5, '#fde68a', amber); T('ベテルギウス', 76, 78, 10, '#fde68a');
+        [[150, 60], [176, 120], [168, 84], [140, 150]].forEach(p => C(p[0], p[1], 2, '#e2e8f0', null));
         T('図1 南の空（午後11時）', 114, 16, 11, accent);
         // Fig.2 north sky: Polaris center, positions A-H
         R(228, 30, 196, 150, '#0f172a', ink);
@@ -10540,15 +10945,29 @@ return false;
         note('図1：電流計は電熱線Aと直列、電圧計は電熱線Aと並列');
         return true;
       }
-      case 'H29A-rika-4-3': { // 図9: 傾きの異なる6本の直線 ア〜カ
+      case 'H29A-rika-4-3': { // 図9: 6 lines with the original slopes (at 0.60V: a>600, i 600, u 400, e 200, o ~133, ka 50 mA)
         bg();
         const x0 = 74, yb = 192, X = v => x0 + v * 262, Y = m => yb - m * 0.235;
-        axes(x0, 26, 300, 166, '電圧 (V)', '電流 (mA)');
-        T('1.2', X(1.2), yb + 13, 10, sub); T('660', x0 - 20, Y(660), 10, sub);
-        const ends = [['ア', 640], ['イ', 520], ['ウ', 415], ['エ', 320], ['オ', 235], ['カ', 160]];
-        ends.forEach((e, i) => {
-          L(x0, yb, X(1.2), Y(e[1]), i === 0 ? red : (i === 5 ? blue : sub), 1.8);
-          T(e[0], X(1.2) + 13, Y(e[1]), 12, i === 0 ? red : (i === 5 ? blue : ink));
+        axes(x0, 26, 300, 166, null, '電流 (mA)');
+        [0.3, 0.6, 0.9, 1.2].forEach(v => {
+          L(X(v), Y(660), X(v), yb, '#e2e8f0', 1, [4, 3]);
+          T(v.toFixed(1), X(v), yb + 12, 9.5, sub);
+        });
+        [100, 200, 300, 400, 500, 600].forEach(m => {
+          L(x0, Y(m), X(1.2), Y(m), '#e2e8f0', 1, [4, 3]);
+          T(String(m), x0 - 18, Y(m), 9.5, sub);
+        });
+        T('660', x0 - 18, Y(660), 9.5, sub);
+        T('電圧 (V)', X(1.2), yb + 26, 10, sub);
+        // endpoints as in the original figure: a/i/u reach the top (660mA), e/o/ka end at 1.2V
+        const lines = [
+          ['ア', 0.45, 660, 'top'], ['イ', 0.66, 660, 'top'], ['ウ', 0.99, 660, 'top'],
+          ['エ', 1.2, 400, 'right'], ['オ', 1.2, 266, 'right'], ['カ', 1.2, 100, 'right']
+        ];
+        lines.forEach(e => {
+          L(x0, yb, X(e[1]), Y(e[2]), sub, 1.9);
+          if (e[3] === 'top') T(e[0], X(e[1]), Y(660) - 10, 12, ink);
+          else T(e[0], X(1.2) + 13, Y(e[2]), 12, ink);
         });
         T('図9：原点を通る6本の直線（傾き ア＞イ＞ウ＞エ＞オ＞カ）', W / 2, 12, 11.5, ink);
         return true;
@@ -10660,18 +11079,17 @@ return false;
       }
 
       // ================= H29B 数学 =================
-      case 'H29B-suugaku-1-9': { // 平行線 l//m と2本の斜線、39°・72°・∠x
+      case 'H29B-suugaku-1-9': { // parallel lines l (y=110) and m (y=190); transversal 1 at 39 deg through (180,110), transversal 2 at 72 deg through (340,190); they cross above l
         bg();
-        L(36, 62, 404, 62, ink, 2); L(36, 176, 404, 176, ink, 2);
-        T('ℓ', 22, 62, 14, accent); T('m', 22, 176, 14, accent);
-        const Pp = [238, 62];
-        L(150, 190, 316, 2, sub, 1.8);   // transversal 1 (lower-left to upper-right)
-        L(186, 6, 302, 182, sub, 1.8);   // transversal 2 (upper-left to lower-right)
-        P([[170, 176], Pp, [296, 176]], ink, 1.6, false, 'rgba(79,70,229,0.08)');
-        pt(Pp[0], Pp[1], red); pt(170, 176); pt(296, 176);
-        T('39°', 196, 84, 13, red);
-        T('72°', 330, 192, 13, red);
-        T('x', Pp[0] + 2, 96, 17, accent);
+        L(36, 110, 404, 110, ink, 2); L(36, 190, 404, 190, ink, 2);
+        T('ℓ', 22, 110, 14, accent); T('m', 22, 190, 14, accent);
+        P([[286, 24], [180, 110], [314, 110]], ink, 1.4, true, 'rgba(79,70,229,0.08)');
+        L(63, 204, 297, 16, sub, 1.8);    // transversal 1 (lower-left to upper-right, 39 deg)
+        L(286, 24, 351, 223, sub, 1.8);   // transversal 2 (upper-left to lower-right, 72 deg)
+        pt(286, 24, red); pt(180, 110); pt(314, 110); pt(340, 190);
+        T('39°', 138, 134, 13, red);
+        T('72°', 368, 212, 13, red);
+        T('x', 272, 58, 17, accent);
         note('ℓ//m、2本の斜線は ℓ の上で交わる（∠xはその交点の下向きの角）');
         return true;
       }
@@ -10856,20 +11274,22 @@ return false;
         note('実験1③：高さ10cmの点Pから小球をはなす');
         return true;
       }
-      case 'H29B-rika-4-4': { // 実験2の装置: Q→斜面→C→水平面(CD 80cm)→斜面→B
+      case 'H29B-rika-4-4': { // experiment 2 apparatus: Q(80,66) -> C(110,89) -> D(290,89) -> B(380,156); Q is 20cm above B's horizontal plane (dashed); C/D heights not given
         bg();
-        P([[52, 56], [168, 128], [300, 128], [392, 196]], ink, 2.4, false);
-        L(52, 196, 408, 196, '#d6d3d1', 1.4);
-        const Q = [66, 66]; C(Q[0], Q[1], 7, '#fca5a5', red);
-        T('Q', Q[0] - 4, Q[1] - 16, 13, red);
-        T('C', 168, 146, 13); pt(168, 128);
-        T('D', 300, 146, 13); pt(300, 128);
-        T('B', 392, 214, 13); pt(392, 196);
-        T('水平面（C〜D 80cm）', 234, 112, 11, sub);
-        T('高さ20cm', 66, 128, 10, sub);
-        L(40, 62, 40, 128, sub, 1, [4, 3]); T('20cm', 24, 160, 9, sub);
-        L(404, 128, 404, 196, sub, 1, [4, 3]);
-        note('実験2：Qから斜面を下り、C・D・Bを順に通過する（BはCより20cm低い）');
+        P([[80, 66], [110, 89], [290, 89], [380, 156]], ink, 2.4, false);
+        L(40, 156, 408, 156, sub, 1.4, [6, 4]);
+        T('点Bのある水平面', 150, 170, 10, sub);
+        C(80, 66, 7, '#fca5a5', red);
+        T('Q', 80, 48, 13, red);
+        T('C', 110, 108, 13); pt(110, 89);
+        T('D', 290, 108, 13); pt(290, 89);
+        T('B', 380, 174, 13); pt(380, 156);
+        T('水平面（C〜D 80cm）', 200, 72, 11, sub);
+        // dimension: height of Q above B's horizontal plane = 20cm
+        L(56, 66, 56, 156, sub, 1.2, [4, 3]);
+        L(48, 66, 64, 66, sub, 1.2); L(48, 156, 64, 156, sub, 1.2);
+        T('20cm', 30, 111, 10, sub);
+        note('実験2：Q→C→D→B（QはBのある水平面から高さ20cm）');
         return true;
       }
       case 'H29B-rika-5-1': { // 図2 柱状図a〜d（aは問題文どおり、他は火山灰層の深さのみ明示）
@@ -10877,11 +11297,11 @@ return false;
         [0, 25, 50].forEach(d => T(d + 'm', 26, 42 + d * 3.1, 9, sub));
         T('深さ', 26, 22, 10, sub);
         strataCol(52, 62, 'a（地点A）', [[0, 10, 'れき岩', '#d6d3d1'], [10, 20, '砂岩 X', '#fde68a'], [20, 30, '泥岩 Y', '#a8a29e'], [30, 50, '', '#e7e5e4']], 30);
-        strataCol(142, 62, 'b（地点B）', [[0, 50, '', '#e7e5e4']], 18);
-        strataCol(232, 62, 'c（地点C）', [[0, 50, '', '#e7e5e4']], 20);
+        strataCol(142, 62, 'b（地点B）', [[0, 50, '', '#e7e5e4']], 20);
+        strataCol(232, 62, 'c（地点C）', [[0, 50, '', '#e7e5e4']], 25);
         strataCol(322, 62, 'd（地点D）', [[0, 50, '', '#e7e5e4']], 15);
         T('b〜dにも砂岩・泥岩・れき岩の層がある（火山灰の層の深さのみ表示）', W / 2, 216, 10, sub);
-        note('地表面の高さ：A 50m、B 45m、E 5m（東へ行くほど低い）');
+        note('地表面の高さ：A 50m、B 45m、C 45m、D 40m、E 5m（東へ行くほど低い）');
         return true;
       }
       case 'H29B-rika-5-3': { // 地点の配置（東西にA・B・E、南にC・D）＋柱状図a・bの火山灰層
@@ -10891,14 +11311,14 @@ return false;
         pt(52, 78); T('A (50m)', 52, 62, 11);
         pt(140, 78); T('B (45m)', 140, 62, 11);
         pt(178, 78); T('E (5m)', 182, 94, 10);
-        pt(52, 148); T('C', 52, 164, 11);
-        pt(140, 148); T('D', 140, 164, 11);
+        pt(52, 148); T('C (45m)', 52, 164, 11);
+        pt(140, 148); T('D (40m)', 140, 164, 11);
         L(52, 78, 178, 78, sub, 1.2); L(52, 78, 52, 148, sub, 1.2); L(140, 78, 140, 148, sub, 1.2);
         T('東へ行くほど低い', 96, 190, 10, sub);
         strataCol(238, 58, 'a（地点A）', [[0, 30, '', '#e7e5e4'], [30, 50, '', '#d6d3d1']], 30);
-        strataCol(330, 58, 'b（地点B）', [[0, 18, '', '#e7e5e4'], [18, 50, '', '#d6d3d1']], 18);
-        T('A：地表50m・火山灰は深さ約30m', 313, 210, 10, ink);
-        T('B：地表45m・火山灰は深さ約18m', 313, 226, 10, ink);
+        strataCol(330, 58, 'b（地点B）', [[0, 20, '', '#e7e5e4'], [20, 50, '', '#d6d3d1']], 20);
+        T('A：地表50m・火山灰は深さ30m', 313, 210, 10, ink);
+        T('B：地表45m・火山灰は深さ20m', 313, 226, 10, ink);
         return true;
       }
       case 'H29B-rika-6-1-1': { // 透明半球（真横から）: 南—北、点ア〜キ、天頂エ
@@ -11246,29 +11666,45 @@ return false;
       }
 
       // ================= A 理科 =================
-      case 'H28A-rika-1-1': { // blood circulation schematic (organs & vessels a-i, layout as in exam fig.1)
+      case 'H28A-rika-1-1': { // blood circulation schematic, vessel connections as in exam fig.1 (no flow arrows)
         bg();
-        const lx = 92, rx = 330; // left / right main vessels
-        L(lx, 26, lx, 210, ink, 2); L(rx, 26, rx, 210, ink, 2);
+        const cx = 80, dx = 360; // c = left thick vessel (venous side), d = right thick vessel (arterial side)
+        L(cx, 31, cx, 225, ink, 3.4); L(dx, 31, dx, 225, ink, 3.4);
         function organ(x, y, w, h, label, size) { R(x, y, w, h, '#ffffff', ink); T(label, x + w / 2, y + h / 2, size || 11, ink); }
-        function hline(y) { L(lx, y, rx, y, ink, 1.8); }
-        hline(28); organ(176, 16, 70, 24, '脳');
-        hline(62); organ(112, 48, 56, 28, '肺'); organ(254, 48, 56, 28, '肺');
-        T('a', 100, 50, 12, red);
-        T('b', 342, 44, 12, red);
+        // brain, connected to both c and d
+        organ(188, 20, 64, 22, '脳');
+        L(cx, 31, 188, 31, ink, 1.8); L(252, 31, dx, 31, ink, 1.8);
+        // lungs
+        organ(100, 48, 56, 28, '肺'); organ(284, 48, 56, 28, '肺');
         // heart (figure-left = right atrium/ventricle, figure-right = left atrium/ventricle)
-        R(172, 84, 78, 40, '#fee2e2', ink); L(211, 84, 211, 124, ink, 1.6);
-        T('右心房', 191, 97, 9, ink); T('右心室', 191, 112, 9, ink);
-        T('左心房', 231, 97, 9, ink); T('左心室', 231, 112, 9, ink);
-        T('c', 80, 104, 12, red); T('d', 342, 104, 12, red);
-        hline(140); organ(176, 128, 70, 24, '肝臓');
-        T('e', 128, 132, 12, red); T('f', 292, 132, 12, red);
-        organ(181, 160, 60, 22, '小腸'); T('g', 292, 171, 12, red);
-        hline(171);
-        organ(181, 188, 60, 22, 'じん臓');
-        T('h', 128, 199, 12, red); T('i', 292, 199, 12, red);
-        hline(199);
-        organ(146, 214, 130, 20, '全身の細胞', 10);
+        R(178, 96, 84, 42, '#fee2e2', ink); L(220, 96, 220, 138, ink, 1.6);
+        T('右心房', 199, 108, 9, ink); T('右心室', 199, 126, 9, ink);
+        T('左心房', 241, 108, 9, ink); T('左心室', 241, 126, 9, ink);
+        // a: right ventricle up the center, branching to both lungs
+        L(199, 96, 199, 62, ink, 2.2); L(156, 62, 284, 62, ink, 2.2);
+        T('a', 187, 80, 12, red);
+        // pulmonary veins (no label): lungs to left atrium
+        P([[128, 76], [128, 86], [234, 86], [234, 96]], ink, 1.8);
+        P([[312, 76], [312, 91], [252, 91], [252, 96]], ink, 1.8);
+        // c branch into right atrium; b: left ventricle rightward into d
+        L(cx, 108, 178, 108, ink, 2);
+        L(262, 120, dx, 120, ink, 2.2); T('b', 311, 110, 12, red);
+        T('c', 66, 142, 12, red); T('d', 374, 142, 12, red);
+        // liver: e to c, f to d
+        organ(188, 150, 64, 22, '肝臓');
+        L(cx, 161, 188, 161, ink, 1.8); T('e', 134, 151, 12, red);
+        L(252, 161, dx, 161, ink, 1.8); T('f', 306, 151, 12, red);
+        // kidney: h to c, i to d (i routed above the small intestine)
+        organ(150, 186, 62, 22, 'じん臓');
+        L(cx, 197, 150, 197, ink, 1.8); T('h', 115, 187, 12, red);
+        P([[190, 186], [190, 180], [dx, 180]], ink, 1.8); T('i', 326, 170, 12, red);
+        // small intestine: g to d; portal vein (no label) up to liver
+        organ(238, 186, 62, 22, '小腸');
+        L(300, 197, dx, 197, ink, 1.8); T('g', 330, 188, 12, red);
+        P([[269, 186], [269, 174], [232, 174], [232, 172]], ink, 1.8);
+        // body cells, connected to both c and d
+        organ(170, 216, 100, 18, '全身の細胞', 10);
+        L(cx, 225, 170, 225, ink, 1.8); L(270, 225, dx, 225, ink, 1.8);
         T('図1 ヒトの血液の循環経路（血管a〜i）', W / 2, 10, 11, sub);
         return true;
       }
@@ -11465,30 +11901,48 @@ return false;
         note('図3：棒磁石のN極をコイルに近づけたときの検流計の針の動きを調べた');
         return true;
       }
-      case 'H28A-rika-4-4': { // fig.4 compasses A (coil center) & B (below coil) + direction convention
+      case 'H28A-rika-4-4': { // fig.4 compasses A (coil center) & B (below coil), power supply wiring, direction convention
         bg();
-        R(116, 46, 128, 116, '#ffffff', ink);
-        T('コイル', 84, 104, 11, sub);
-        // horizontal table through the coil center
-        L(64, 104, 300, 104, amber, 4);
-        T('台', 64, 122, 11, amber);
+        R(84, 30, 116, 100, '#ffffff', ink);
+        T('コイル', 58, 80, 11, sub);
+        // horizontal table through the coil center (axis runs east-west: front = east, back = west)
+        L(40, 80, 248, 80, amber, 4);
+        T('台', 40, 98, 11, amber);
         // compass A at coil center, B below coil (needles point north = right, before current)
-        function compass(cx, cy, label) {
-          C(cx, cy, 15, '#ffffff', ink);
-          P([[cx, cy], [cx + 11, cy], [cx, cy - 4]], '#111827', 1, true, '#111827');
-          P([[cx, cy], [cx - 11, cy], [cx, cy + 4]], '#ffffff', 1, true, '#ffffff');
-          T(label, cx, cy - 26, 11, accent);
+        function compass(cx2, cy, label) {
+          C(cx2, cy, 15, '#ffffff', ink);
+          P([[cx2, cy], [cx2 + 11, cy], [cx2, cy - 4]], '#111827', 1, true, '#111827');
+          P([[cx2, cy], [cx2 - 11, cy], [cx2, cy + 4]], '#ffffff', 1, true, '#ffffff');
+          T(label, cx2, cy - 26, 11, accent);
         }
-        compass(180, 104, '方位磁針A');
-        compass(180, 192, '方位磁針B');
-        T('（コイルの中心）', 180, 128, 9, sub);
-        T('（コイルの真下）', 180, 216, 9, sub);
-        // direction convention (fig.4): right=north, up=west, down=east, left=south
-        const rc = [368, 108];
-        L(rc[0] - 34, rc[1], rc[0] + 34, rc[1], ink, 1.8); L(rc[0], rc[1] - 34, rc[0], rc[1] + 34, ink, 1.8);
+        compass(142, 80, '方位磁針A');
+        compass(142, 168, '方位磁針B');
+        T('（コイルの中心）', 142, 104, 9, sub);
+        T('（コイルの真下）', 142, 192, 9, sub);
+        // wiring: terminal x to the minus terminal, terminal y via heating wire to the plus terminal
+        L(104, 130, 104, 218, ink, 1.6); L(104, 218, 306, 218, ink, 1.6); L(306, 218, 306, 212, ink, 1.6);
+        L(180, 130, 180, 206, ink, 1.6); L(180, 206, 236, 206, ink, 1.6);
+        const zig = [[236, 206]];
+        for (let k = 1; k < 8; k++) zig.push([236 + k * 6.25, 206 + (k % 2 ? -6 : 6)]);
+        zig.push([286, 206]);
+        P(zig, ink, 1.6);
+        L(286, 206, 384, 206, ink, 1.6); L(384, 206, 384, 212, ink, 1.6);
+        C(104, 150, 3.5, ink, null); T('端子x', 84, 150, 10, ink);
+        C(180, 150, 3.5, ink, null); T('端子y', 202, 150, 10, ink);
+        T('電熱線', 261, 190, 10, sub);
+        // power supply with minus / plus terminals on its lower edge
+        R(286, 158, 118, 54, '#ffffff', ink);
+        T('電源装置', 345, 174, 11, ink);
+        C(306, 212, 3.5, ink, null); T('－', 306, 198, 13, ink);
+        C(384, 212, 3.5, ink, null); T('＋', 384, 198, 13, ink);
+        // direction convention (fig.4): north = right, south = left, east = lower-left (front), west = upper-right (back)
+        const rc = [356, 70];
+        L(rc[0] - 34, rc[1], rc[0] + 34, rc[1], ink, 1.8);
+        L(rc[0] - 17, rc[1] + 30, rc[0] + 17, rc[1] - 30, ink, 1.8);
         T('北', rc[0] + 46, rc[1], 12, ink); T('南', rc[0] - 46, rc[1], 12, ink);
-        T('西', rc[0], rc[1] - 46, 12, ink); T('東', rc[0], rc[1] + 46, 12, ink);
-        T('図4の方位の示し方', 368, 178, 10, sub);
+        T('西', rc[0] + 30, rc[1] - 40, 12, ink); T('東', rc[0] - 30, rc[1] + 42, 12, ink);
+        T('図4の方位の示し方', 356, 130, 10, sub);
+        T('手前が東・奥が西', 356, 146, 10, sub);
         note('針は電流を流していないときの向き（N極＝黒い側が北）');
         return true;
       }
@@ -12067,7 +12521,8 @@ return false;
         AR(A[0] + 18, A[1], D[0] - 16, D[1], red);            // A->D
         AR(D[0], D[1] + 26, Cc[0], Cc[1] - 18, red);          // D->C
         dot(B[0], B[1], 'B', ink); dot(Cc[0], Cc[1], 'C', ink); dot(D[0], D[1], 'D', ink); dot(A[0], A[1], 'A', ink);
-        T('BC=5cm', 96, 164, 11, sub); T('CD=4cm', 186, 92, 11, sub); T('AD=2cm', 138, 22, 11, sub);
+        T('BC=5cm', 96, 164, 11, sub);
+        if (qId === 'H27A-suugaku-3-3-2') { T('CD=4cm', 186, 92, 11, sub); T('AD=2cm', 138, 22, 11, sub); }
         T('点Pは B→A→D→C と移動', 96, 196, 11, red);
         // graph (fig II): x seconds, y area; given up to x=5, y=10
         const gx = 238, gy = 178, xs = 15.5, ys = 11;
@@ -12479,18 +12934,28 @@ return false;
         note('表2（反応前後の質量の差）から作ったグラフ');
         return true;
       }
-      case 'H27B-rika-4-2': { // two mirrors at right angle (top view), candle at P, observers A, B, C
+      case 'H27B-rika-4-2': { // two mirrors at right angle on graph paper (top view), positions as in exam fig.2
         bg();
-        for (let gx = 60; gx <= 380; gx += 28) for (let gy = 34; gy <= 210; gy += 28) C(gx, gy, 1.2, '#e2e8f0', null); // grid dots
-        L(120, 58, 120, 190, ink, 4);                          // mirror 1 (vertical)
-        L(120, 58, 262, 58, ink, 4);                           // mirror 2 (horizontal)
-        for (let i = 0; i < 5; i++) { L(114, 72 + i * 26, 106, 64 + i * 26, sub, 1.4); L(140 + i * 26, 52, 148 + i * 26, 44, sub, 1.4); } // mirror backs
-        T('鏡1', 96, 128, 12, ink); T('鏡2', 196, 40, 12, ink);
-        R(143, 108, 10, 16, '#fde68a', amber); C(148, 102, 5, '#f59e0b', amber); // candle at P
-        T('P（ろうそく）', 148, 140, 11, amber);
-        dot(216, 152, 'A', accent); dot(268, 112, 'B', accent); dot(322, 96, 'C', accent);
-        T('A・Bは鏡の正面側、Cは鏡2の右側', W / 2, 224, 11, sub);
-        note('図2：2枚の鏡と点A・B・C・Pを真上から見た図');
+        // grid: origin at the mirrors' intersection, 1 square = 30px, x right, y down
+        const ox = 140, oy = 36, u = 30;
+        const gx = v => ox + v * u, gy = v => oy + v * u;
+        for (let v = -4; v <= 6; v++) L(gx(v), gy(0), gx(v), gy(6), '#cbd5e1', 0.9, [4, 4]);
+        for (let v = 0; v <= 6; v++) L(gx(-4), gy(v), gx(6), gy(v), '#cbd5e1', 0.9, [4, 4]);
+        // mirror 1 to (-3, 3), mirror 2 to (3, 3); hatching on the back side
+        L(gx(0), gy(0), gx(-3), gy(3), ink, 4);
+        L(gx(0), gy(0), gx(3), gy(3), ink, 4);
+        [0.25, 0.5, 0.75].forEach(t => {
+          L(gx(-3 * t), gy(3 * t), gx(-3 * t) - 8, gy(3 * t) - 8, sub, 1.4);
+          L(gx(3 * t), gy(3 * t), gx(3 * t) + 8, gy(3 * t) - 8, sub, 1.4);
+        });
+        T('鏡1', gx(-1.5) - 24, gy(1.5) - 12, 12, ink);
+        T('鏡2', gx(1.5) + 24, gy(1.5) - 12, 12, ink);
+        // candle at P(-1, 2)
+        R(gx(-1) - 5, gy(2) - 2, 10, 16, '#fde68a', amber); C(gx(-1), gy(2) - 8, 5, '#f59e0b', amber);
+        T('P（ろうそく）', gx(-1) - 34, gy(2) + 22, 11, amber);
+        // observers A(-1, 5), B(1, 5), C(5, 4)
+        dot(gx(-1), gy(5), 'A', accent); dot(gx(1), gy(5), 'B', accent); dot(gx(5), gy(4), 'C', accent);
+        note('図2：2枚の鏡と点A・B・C・Pを真上から見た図（方眼）');
         return true;
       }
       case 'H27B-rika-4-3': { // refraction at point Q on the glass block: rays bend toward the normal
@@ -12519,6 +12984,7 @@ return false;
         dot(88, 198, 'O', red); T('観察位置O', 88, 222, 11, red);
         L(96, 190, 196, 74, red, 1.3, [5, 4]);                 // sight line to R
         L(96, 190, 240, 74, red, 1.3, [5, 4]);                 // sight line to S
+        T('視線（模式）', 100, 150, 9, sub);
         AR(120, 216, 190, 176, red); T('観察の向き', 128, 200, 10, red);
         note('図6：直方体Xと棒R・Sを真上から見た図（模式図）');
         return true;
@@ -12908,15 +13374,15 @@ return false;
         // screw A ring (upper, around tube at collar)
         R(tx - 23, 132, 46, 14, '#cbd5e1', ink);
         for (let gx = tx - 17; gx <= tx + 17; gx += 9) L(gx, 133, gx, 145, sub, 1.2);
-        // rotation arrows: P = upper arc (front moves right), Q = lower arc (opposite)
+        // rotation arrows on the back arc: P = clockwise from above, Q = counterclockwise from above
         ctx.beginPath(); ctx.ellipse(tx, 108, 44, 13, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.strokeStyle = red; ctx.lineWidth = 2.4; ctx.stroke();
-        P([[tx + 42, 100], [tx + 30, 96], [tx + 34, 108]], red, 2, true, red); // arrowhead at right end (P direction)
-        ctx.beginPath(); ctx.ellipse(tx, 122, 44, 13, 0, Math.PI * 0.08, Math.PI * 0.9); ctx.strokeStyle = blue; ctx.lineWidth = 2.4; ctx.stroke();
-        P([[tx - 42, 128], [tx - 30, 124], [tx - 33, 136]], blue, 2, true, blue); // arrowhead at left end (Q direction)
+        P([[tx + 42, 100], [tx + 30, 96], [tx + 34, 108]], red, 2, true, red); // arrowhead at right end of back arc (P = clockwise from above)
+        ctx.beginPath(); ctx.ellipse(tx, 122, 44, 13, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.strokeStyle = blue; ctx.lineWidth = 2.4; ctx.stroke();
+        P([[tx - 44, 120], [tx - 32, 114], [tx - 31, 126]], blue, 2, true, blue); // arrowhead at left end of back arc (Q = counterclockwise from above)
         T('P', tx - 62, 100, 15, red); T('Q', tx + 62, 130, 15, blue);
         L(96, 118, tx - 26, 136, sub, 1.2); T('ねじA', 74, 112, 13, ink);
         L(96, 168, tx - 28, 182, sub, 1.2); T('ねじB', 74, 162, 13, ink);
-        T('空気の量を調節', 300, 118, 11, sub); T('ねじAは筒の下部の上のねじ', 300, 136, 10, sub);
+        T('ねじAは筒の下部の上のねじ', 300, 136, 10, sub);
         T('図3：ガスバーナーの下部', W / 2, 14, 12, ink);
         note('はじめの炎は赤色（オレンジ色）。ガスの量は変えず空気の量を増やす');
         return true;
@@ -13095,7 +13561,7 @@ return false;
         return true;
       }
       case 'H26B-suugaku-2-5-1':
-      case 'H26B-suugaku-2-5-2': { // parabolas y=-(1/2)x^2 and y=(1/4)x^2; parallelogram ABCD; A(0,4) B(-2,-2) C(2,-2) D(4,4)
+      case 'H26B-suugaku-2-5-2': { // parabolas y=-(1/2)x^2 and y=(1/4)x^2; parallelogram ABCD (vertex letters only, as in the exam figure)
         bg();
         const ox = 178, oy = 122, s = 21;
         L(24, oy, 424, oy, ink, 1.6); L(ox, 226, ox, 16, ink, 1.6);
@@ -13109,10 +13575,10 @@ return false;
         P([A, B, Cc, D], red, 2, true, 'rgba(225,29,72,0.07)');
         L(A[0], A[1], D[0], D[1], red, 1.4, [5, 4]); T('AD ∥ x軸', (A[0] + D[0]) / 2, A[1] - 11, 10, red);
         [A, B, Cc, D].forEach(p => C(p[0], p[1], 4.5, red));
-        T('A (0, 4)', A[0] - 4, A[1] - 13, 11, red);
-        T('B (−2, −2)', B[0] - 8, B[1] + 14, 11, red);
-        T('C (2, −2)', Cc[0] + 6, Cc[1] + 14, 11, red);
-        T('D (4, 4)', D[0] + 8, D[1] - 13, 11, red);
+        T('A', A[0] - 4, A[1] - 13, 12, red);
+        T('B', B[0] - 8, B[1] + 14, 12, red);
+        T('C', Cc[0] + 6, Cc[1] + 14, 12, red);
+        T('D', D[0] + 8, D[1] - 13, 12, red);
         note('四角形ABCDは平行四辺形、B・Cは y = −(1/2)x² 上、Dは y = (1/4)x² 上');
         return true;
       }
