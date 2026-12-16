@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.7 資料・表の図表化</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.9 資料・表の図表化</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -4862,7 +4862,7 @@ return false;
         return true;
       }
       case 'R5-eigo-4-4-1':
-      case 'R5-eigo-4-4-2': { // museum opening times & Dec 2023 prices (stated in the question)
+      {
         bg();
         txt('Museum: Opening Times & Tickets (Dec 2023)', W / 2, 16, 12);
         rect(18, 34, 196, 118, '#ffffff', '#cbd5e1');
@@ -5647,14 +5647,21 @@ return false;
 
       // ================= R4A 理科 =================
       case 'R4A-rika-1-1-1':
-      case 'R4A-rika-1-1-2': { // heart schematic: a upper-right vessel side, b right-lower room, c left-upper, d left-lower
+      case 'R4A-rika-1-1-2': { // heart schematic: a left vessel side, b left-lower room, c right-upper, d right-lower
         bg();
         shape([[150, 45], [290, 45], [290, 120], [220, 195], [150, 120]], '#fff1f2');
         poly([[220, 45], [220, 195]], sub, 1.5); poly([[150, 118], [290, 118]], sub, 1.5);
-        poly([[255, 45], [255, 18]], ink, 5); poly([[185, 45], [185, 22]], ink, 4);
-        dot(268, 30, 'a', sub); dot(258, 152, 'b'); dot(182, 82, 'c'); dot(182, 152, 'd');
+        poly([[185, 45], [185, 18]], ink, 5); poly([[255, 45], [255, 22]], ink, 4);
+        // original arrows: upper-left to whole body, upper-right to lungs
+        poly([[158, 42], [122, 26]], '#e11d48', 2.2);
+        poly([[122, 26], [134, 25]], '#e11d48', 2.2); poly([[122, 26], [128, 36]], '#e11d48', 2.2);
+        txt(88, 18, '血液が全身へ', 11, '#e11d48');
+        poly([[282, 42], [318, 26]], '#0284c7', 2.2);
+        poly([[318, 26], [306, 25]], '#0284c7', 2.2); poly([[318, 26], [312, 36]], '#0284c7', 2.2);
+        txt(352, 18, '血液が肺へ', 11, '#0284c7');
+        dot(172, 30, 'a', sub); dot(182, 152, 'b'); dot(258, 82, 'c'); dot(258, 152, 'd');
         txt(220, 222, 'ヒトの心臓（模式図）', 12, accent);
-        note('a：右上に出入りする血管側／b：右下の部屋／c：左上の部屋／d：左下の部屋');
+        note('a：左側の血管／b：左下の部屋／c：右上の部屋／d：右下の部屋');
         return true;
       }
       case 'R4A-rika-1-2': { // air masses X (NW, continent) and Y (SE, Pacific)
@@ -5820,7 +5827,7 @@ return false;
       case 'R4A-rika-5-3':
       case 'R4A-rika-5-4': { // strata columns I-IV from text specs
         bg();
-        txt(70, 18, '地点：A≒70m B≒80m C＞90m D≒75m X=67m', 11, sub);
+        txt(220, 18, '地点の標高：A 70m／B 80m／C 90m／D 75m／X 67m', 11, sub);
         strataFromSpec(35, 'I', [[4, 'reki'], [2, 'gyo'], [2, 'suna'], [4, 'dei'], [2, 'sekkai'], [4, 'gyo'], [2, 'reki']]);
         strataFromSpec(135, 'II', [[4, 'dei'], [4, 'suna'], [6, 'reki'], [2, 'gyo'], [2, 'suna'], [2, 'dei']]);
         strataFromSpec(235, 'III', [[2, 'dei'], [2, 'sekkai'], [4, 'gyo'], [8, 'reki'], [4, 'sekkai']]);
@@ -5874,7 +5881,7 @@ return false;
         txt(192, 93, 'Excuse me, ① ?', 10, accent);
         ctx.strokeRect(185, 122, 110, 30);
         txt(240, 137, 'Yes, ② . I\'ll take you there.', 9, accent);
-        note(qId.endsWith('1-1') ? '①に I を使う4語以上の英語を書く' : '②に way を使う4語以上の英語を書く');
+        note(qId.endsWith('1-1') ? '①に I を使う4語以上の英語を選ぶ' : '②に way を使う4語以上の英語を選ぶ');
         return true;
       }
 
@@ -6716,7 +6723,8 @@ P([[190, 25], [255, 35], [275, 75], [265, 130], [240, 195], [195, 210], [175, 16
 ctx.setLineDash([4, 3]);
 L(185, 70, 265, 75, '#b45309', 1.4);
 L(225, 73, 225, 155, '#b45309', 1.4);
-L(180, 145, 255, 155, '#b45309', 1.4);
+L(225, 116, 267, 120, '#b45309', 1.4);
+L(180, 145, 228, 150, '#b45309', 1.4);
 ctx.setLineDash([]);
 dot(215, 48, 'ア');
 dot(252, 92, 'イ');
@@ -8300,7 +8308,7 @@ return false;
         return true;
       }
       case 'R2A-syakai-3-3-1':
-      case 'R2A-syakai-3-3-2': { // 資料III requirements checklist
+      {
         bg();
         R(52, 26, 336, 168, '#ffffff');
         T('資料III 伝統工芸品指定の要件', W / 2, 46, 13, accent);
@@ -9120,7 +9128,7 @@ return false;
         // fig1 inset: crescent bright at lower right
         R(300, 44, 116, 130, '#1e3a5f');
         ctx.beginPath(); ctx.arc(358, 104, 34, 0, Math.PI * 2); ctx.fillStyle = '#334155'; ctx.fill();
-        ctx.beginPath(); ctx.arc(358, 104, 34, -0.9, 0.9); ctx.arc(346, 104, 26, 0.9, -0.9, true); ctx.closePath();
+        ctx.beginPath(); ctx.arc(358, 104, 34, -0.35, 1.25); ctx.arc(350, 96, 26, 1.25, -0.35, true); ctx.closePath();
         ctx.fillStyle = '#fef9c3'; ctx.fill();
         T('図1 金星の像', 358, 30, 11, accent);
         T('右下側が細く光る', 358, 190, 10, sub);
@@ -11321,7 +11329,8 @@ return false;
         T('B：地表45m・火山灰は深さ20m', 313, 226, 10, ink);
         return true;
       }
-      case 'H29B-rika-6-1-1': { // 透明半球（真横から）: 南—北、点ア〜キ、天頂エ
+      case 'H29B-rika-6-1-1':
+      case 'H29B-rika-6-1-2': { // 透明半球（真横から）: 南—北、点ア〜キ、天頂エ（6-1-1/6-1-2共通）
         bg();
         const O = [220, 192], r = 138;
         ctx.beginPath(); ctx.arc(O[0], O[1], r, Math.PI, 2 * Math.PI); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
@@ -11464,7 +11473,7 @@ return false;
       }
       return { ovuleTop: topY + 76, ovuleBot: topY + 128, ovaryTop: topY + 62, ovaryBot: topY + 138 };
     }
-    function drawArm(ox, oy, s) { // arm bones: shoulder -> elbow -> forearm, marks a (near elbow) & b
+    function drawArm(ox, oy, s) { // arm bones: a = forearm just beyond elbow, b = humerus end at elbow joint
       const S = [ox + 185 * s, oy + 8 * s], E = [ox + 92 * s, oy + 92 * s], Wp = [ox + 8 * s, oy + 138 * s];
       function bone(p, q) {
         L(p[0], p[1], q[0], q[1], ink, 11 * s + 3); L(p[0], p[1], q[0], q[1], '#e2e8f0', 7 * s + 2);
@@ -11476,7 +11485,9 @@ return false;
       bone([E[0] - nx, E[1] - ny], [Wp[0] - nx, Wp[1] - ny]);
       C(S[0], S[1], 7 * s + 2, '#e2e8f0', ink);
       T('肩', S[0] + 16, S[1] - 4, 12, sub);
-      const aP = [E[0] + dx * 0.16 + nx, E[1] + dy * 0.16 + ny], bP = [E[0] + dx * 0.40 + nx, E[1] + dy * 0.40 + ny];
+      const aP = [E[0] + dx * 0.16 + nx, E[1] + dy * 0.16 + ny];
+      const ux = S[0] - E[0], uy = S[1] - E[1], ulen = Math.hypot(ux, uy);
+      const bP = [E[0] + ux * 0.07 + uy / ulen * 6 * s, E[1] + uy * 0.07 - ux / ulen * 6 * s]; // on humerus end at the elbow
       C(aP[0], aP[1], 4, red); C(bP[0], bP[1], 4, accent);
       T('a', aP[0] - 4, aP[1] - 14, 13, red); T('b', bP[0] + 2, bP[1] - 14, 13, accent);
       T('ひじ', E[0] + 20, E[1] + 16, 11, sub);
@@ -11875,8 +11886,11 @@ return false;
         P([[306, 168], [298, 156], [316, 154]], ink, 1.4, true, ink);
         P([[348, 126], [336, 124], [340, 140]], ink, 1.4, true, ink);
         T('R', 296, 184, 14, red); T('T', 362, 118, 14, green);
+        T('手前', 296, 202, 10, red); T('奥', 368, 100, 10, green);
+        AR(246, 158, 166, 158, red, 2.6); // current along coil bottom edge, right to left (from experiment 1, given)
+        T('電流（下辺）', 196, 144, 10, red);
         T('図2', 60, 18, 12, ink);
-        note('コイルの真下に円盤状の磁石を置いた（R：右下、T：右上）');
+        note('コイルの真下に円盤状の磁石を置いた（R：手前左下、T：奥右上）');
         return true;
       }
       case 'H28A-rika-4-3': { // fig.3 fixed coil + galvanometer + bar magnet approaching
@@ -12953,8 +12967,8 @@ return false;
         // candle at P(-1, 2)
         R(gx(-1) - 5, gy(2) - 2, 10, 16, '#fde68a', amber); C(gx(-1), gy(2) - 8, 5, '#f59e0b', amber);
         T('P（ろうそく）', gx(-1) - 34, gy(2) + 22, 11, amber);
-        // observers A(-1, 5), B(1, 5), C(5, 4)
-        dot(gx(-1), gy(5), 'A', accent); dot(gx(1), gy(5), 'B', accent); dot(gx(5), gy(4), 'C', accent);
+        // observers A(-1, 5), B(1, 5), C(4, 4)
+        dot(gx(-1), gy(5), 'A', accent); dot(gx(1), gy(5), 'B', accent); dot(gx(4), gy(4), 'C', accent);
         note('図2：2枚の鏡と点A・B・C・Pを真上から見た図（方眼）');
         return true;
       }
@@ -12974,18 +12988,17 @@ return false;
         note('図4：空気中からガラス中へ進む光（模式図）');
         return true;
       }
-      case 'H27B-rika-4-4': { // fig.6 top view: glass block, rods R and S behind it, observer at O
+      case 'H27B-rika-4-4': { // fig.6 top view (1 square = 21px): block 8x4, rods on far edge, observer O front-left
         bg();
-        R(158, 78, 168, 92, 'rgba(2,132,199,0.12)', blue);     // glass block X
-        T('直方体X', 242, 130, 13, blue);
-        R(196, 56, 9, 22, '#1e293b', ink); T('R', 200, 44, 13, ink);   // rod R
-        R(238, 56, 9, 22, '#94a3b8', ink); T('S', 242, 44, 13, sub);   // rod S
-        T('棒R・棒S（Xより高い）', 300, 44, 10, sub);
-        dot(88, 198, 'O', red); T('観察位置O', 88, 222, 11, red);
-        L(96, 190, 196, 74, red, 1.3, [5, 4]);                 // sight line to R
-        L(96, 190, 240, 74, red, 1.3, [5, 4]);                 // sight line to S
-        T('視線（模式）', 100, 150, 9, sub);
-        AR(120, 216, 190, 176, red); T('観察の向き', 128, 200, 10, red);
+        for (let gx2 = 137; gx2 <= 326; gx2 += 21) L(gx2, 27, gx2, 195, '#e2e8f0', 0.8, [3, 3]);
+        for (let gy2 = 27; gy2 <= 195; gy2 += 21) L(137, gy2, 326, gy2, '#e2e8f0', 0.8, [3, 3]);
+        R(158, 48, 168, 84, 'rgba(2,132,199,0.12)', blue);     // glass block X (8 x 4 squares)
+        T('直方体X', 242, 92, 13, blue);
+        C(242, 48, 7, '#1e293b', ink); T('R', 242, 32, 13, ink);   // rod R on far edge, 4 squares from left
+        C(284, 48, 7, '#94a3b8', ink); T('S', 284, 32, 13, sub);   // rod S, 2 squares right of R
+        T('棒R・棒S（Xより高い）', 352, 32, 10, sub);
+        dot(137, 195, 'O', red); T('観察位置O', 137, 219, 11, red); // 1 square left of block, 3 squares in front
+        AR(148, 182, 180, 138, red); T('観察の向き', 122, 156, 10, red);
         note('図6：直方体Xと棒R・Sを真上から見た図（模式図）');
         return true;
       }
