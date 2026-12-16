@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.9 資料・表の図表化</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.11 資料・表の図表化</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -623,32 +623,47 @@
     }
 
     function loadFromStorage() {
+      // 問題キャッシュが壊れていても、学習履歴まで消さないよう項目ごとに読む
       try {
         const qRaw = localStorage.getItem(STORAGE_KEY_QUESTIONS);
         questions = qRaw ? JSON.parse(qRaw) : [];
-
+      } catch (e) {
+        console.error('Questions load error:', e);
+        questions = [];
+      }
+      try {
         const pRaw = localStorage.getItem(STORAGE_KEY_PROGRESS);
         progressMap = pRaw ? JSON.parse(pRaw) : {};
-
+      } catch (e) {
+        console.error('Progress load error:', e);
+        progressMap = {};
+      }
+      try {
         const sRaw = localStorage.getItem(STORAGE_KEY_STATS);
         attemptStats = sRaw ? JSON.parse(sRaw) : { totalAttempts: 0, dailyCounts: {} };
         if (!attemptStats.dailyCounts) attemptStats.dailyCounts = {};
       } catch (e) {
-        console.error('Storage load error:', e);
-        questions = [];
-        progressMap = {};
+        console.error('Stats load error:', e);
         attemptStats = { totalAttempts: 0, dailyCounts: {} };
       }
     }
 
-    function saveToStorage() {
+    function saveToStorage(includeQuestions) {
+      // 学習履歴を先に保存する。問題キャッシュ（約180万字）の保存が容量上限で
+      // 失敗しても、履歴と演習回数が巻き添えで保存されない事態を防ぐ。
+      // 問題データは起動時のシート同期で復元できるため、失敗しても警告は出さない。
       try {
-        localStorage.setItem(STORAGE_KEY_QUESTIONS, JSON.stringify(questions));
         localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify(progressMap));
         localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(attemptStats));
       } catch (e) {
-        console.error('Storage save error:', e);
-        showToast('ブラウザの保存容量の上限に達した可能性があります。', 'error');
+        console.error('Progress save error:', e);
+        showToast('学習履歴を保存できませんでした。ブラウザの保存容量の上限に達した可能性があります。', 'error');
+      }
+      if (includeQuestions === false) return;
+      try {
+        localStorage.setItem(STORAGE_KEY_QUESTIONS, JSON.stringify(questions));
+      } catch (e) {
+        console.error('Questions cache save error:', e);
       }
     }
 
@@ -916,20 +931,48 @@
           });
           return true;
         }
-        case 'R6-suugaku-2-2': { // parabola y=ax^2 with A(2), B(-3), C on y-axis, D = BA ∩ y-axis
-          axes(220 - 175, 15, 350, 185, 'x', 'y');
+        case 'R6-suugaku-2-2': { // parabola y=ax^2 plotted from coordinates: A(2,4a), B(-3,9a), C(0,21/2), D(0,6a)
+          const a = 0.75;
+          const X = v => 215 + v * 52;
+          const Y = v => 198 - v * 13.5;
+          const A = [X(2), Y(4 * a)], B = [X(-3), Y(9 * a)];
+          const C = [X(0), Y(21 / 2)], D = [X(0), Y(6 * a)];
+          // axes
+          ctx.strokeStyle = ink; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(28, Y(0)); ctx.lineTo(412, Y(0)); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(X(0), 24); ctx.lineTo(X(0), 212); ctx.stroke();
+          ctx.fillStyle = sub; ctx.font = 'bold 11px "Noto Sans JP", sans-serif';
+          ctx.fillText('x', 418, Y(0)); ctx.fillText('y', X(0) + 12, 20);
+          ctx.fillText('O', X(0) - 12, Y(0) + 12);
+          // x-coordinate ticks given in the question (no y scale, so a cannot be read off)
+          [[2, '2'], [-3, '-3']].forEach(tk => {
+            ctx.strokeStyle = ink; ctx.beginPath();
+            ctx.moveTo(X(tk[0]), Y(0) - 4); ctx.lineTo(X(tk[0]), Y(0) + 4); ctx.stroke();
+            ctx.fillStyle = sub; ctx.fillText(tk[1], X(tk[0]), Y(0) + 14);
+          });
+          // parabola y = a x^2, sampled from the equation
           ctx.strokeStyle = accent; ctx.lineWidth = 2.4; ctx.beginPath();
-          for (let px = -160; px <= 160; px += 8) {
-            const x = 220 + px, y = 175 - (px * px) / 160;
-            px === -160 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+          for (let xv = -3.7; xv <= 3.701; xv += 0.05) {
+            const px = X(xv), py = Y(a * xv * xv);
+            xv === -3.7 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
           }
           ctx.stroke();
-          poly([[130, 88],[310, 40]], '#e11d48', 1.8); // line BA (schematic)
-          dot(292, 118, 'A', '#e11d48'); dot(130, 88, 'B', '#e11d48');
-          dot(220, 42, 'C', '#059669');
-          ctx.fillStyle = ink; ctx.fillText('D', 232, 78);
+          // line BA through A and B (D is its y-intercept by construction)
+          const ext = 0.12;
+          poly([[B[0] - ext * (A[0] - B[0]), B[1] - ext * (A[1] - B[1])],
+                [A[0] + ext * (A[0] - B[0]), A[1] + ext * (A[1] - B[1])]], '#e11d48', 1.8);
+          const pt = (p, label, color, dx, dy) => {
+            ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = ink; ctx.font = 'bold 13px "Noto Sans JP", sans-serif';
+            ctx.fillText(label, p[0] + dx, p[1] + dy);
+          };
+          pt(A, 'A', '#e11d48', 14, 2);
+          pt(B, 'B', '#e11d48', -14, -8);
+          pt(C, 'C', '#059669', -14, 0);
+          pt(D, 'D', '#059669', -14, 0);
           ctx.fillStyle = sub; ctx.font = 'bold 11px "Noto Sans JP", sans-serif';
-          ctx.fillText('放物線上の点A・Bと y軸上の点C、Dは線分BAとy軸の交点', W/2, H-10);
+          ctx.fillText('Cのy座標は 21/2', X(0) + 52, C[1]);
+          ctx.fillText('放物線 y=ax² 上の点A・B、Dは直線BAとy軸の交点', W / 2, H - 8);
           return true;
         }
         case 'R6-suugaku-2-3-1':
@@ -1901,6 +1944,7 @@
     // 手書きメモ（ホワイトボード）: 計算用の落書きキャンバス
     // -------------------------------------------------------------------
     let boardStrokes = [];
+    let boardHistory = [];
     let boardCurrent = null;
     let boardColor = '#1e293b';
     let boardEraserOn = false;
@@ -1992,7 +2036,7 @@
         boardPointers.delete(ev.pointerId);
         if (boardPointers.size < 2) boardPinch = null;
         if (wasPinch) return;
-        if (boardCurrent) { boardStrokes.push(boardCurrent); boardCurrent = null; boardRedraw(); }
+        if (boardCurrent) { boardPushHistory(); boardStrokes.push(boardCurrent); boardCurrent = null; boardRedraw(); }
       };
       canvas.addEventListener('pointerup', finish);
       canvas.addEventListener('pointercancel', finish);
@@ -2068,12 +2112,21 @@
       if (er) er.className = boardEraserOn ? on : off;
     }
 
+    function boardPushHistory() {
+      boardHistory.push(boardStrokes.slice());
+      if (boardHistory.length > 100) boardHistory.shift();
+    }
+
     function boardUndo() {
-      boardStrokes.pop();
+      if (!boardHistory.length) return;
+      boardStrokes = boardHistory.pop();
+      boardCurrent = null;
       boardRedraw();
     }
 
     function boardClear() {
+      if (!boardStrokes.length && !boardCurrent) return;
+      boardPushHistory();
       boardStrokes = [];
       boardCurrent = null;
       boardRedraw();
@@ -2323,7 +2376,7 @@
       const todayKey = getTodayDateKey();
       attemptStats.dailyCounts[todayKey] = (attemptStats.dailyCounts[todayKey] || 0) + 1;
 
-      saveToStorage();
+      saveToStorage(false); // 回答のたびに問題キャッシュ全体は書き直さない
     }
 
     function showQuestionResult(q, isCorrect) {
@@ -3928,27 +3981,6 @@
         ctx.fillStyle = cols[0]; ctx.fillRect(255, 8, 12, 12); txt('classroom', 300, 14, 10);
         ctx.fillStyle = cols[1]; ctx.fillRect(340, 8, 12, 12); txt('gym', 368, 14, 10);
         ctx.fillStyle = cols[2]; ctx.fillRect(392, 8, 12, 12); txt('ground', 420, 14, 10);
-        return true;
-      }
-      case 'R8-eigo-4-3': { // 催し物の表（劇場の欄は問い）
-        bg();
-        const rows = [
-          ['Public Event Area', 'fireworks', 'held in the evening'],
-          ['Cultural Activity Facility', 'making pottery', "available right now"],
-          ['Traditional Performance Theater', '（ 　　　　 ）', 'my first experience']
-        ];
-        ctx.strokeStyle = ink; ctx.strokeRect(25, 45, 390, 130);
-        line(25, 88, 415, 88, ink, 1.4); line(25, 131, 415, 131, ink, 1.4);
-        line(185, 45, 185, 175, ink, 1.4); line(300, 45, 300, 175, ink, 1.4);
-        txt('Place', 105, 66, 11, sub); txt('Activity', 242, 66, 11, sub); txt('Note', 357, 66, 11, sub);
-        rows.forEach((r, i) => {
-          const y = 109 + i * 43;
-          txt(r[0], 105, y, r[0].length > 22 ? 9 : 11);
-          txt(r[1], 242, y, 12, i === 2 ? red : ink);
-          txt(r[2], 357, y, 10, sub);
-        });
-        txt("William's events", 220, 25, 13);
-        caption('劇場では rakugo か kyogen のどちらかを選べる');
         return true;
       }
       case 'R8-eigo-4-4': { // 施設の営業時間と自転車店の表（問題文の情報）
@@ -6850,34 +6882,47 @@ return false;
       }
       case 'R3A-suugaku-3-1': { // triangle ABC, DB=DC, E on BC, AE x DC = F; angles 47° (B), 31° (DAF)
         bg();
-        const A = [215, 34], B = [70, 196], Cc = [368, 196];
-        const D = [152, 106], E = [268, 196];
+        // Points are computed from the stated conditions (not eyeballed):
+        // angle B = 47°, D on AB with DB = DC, angle BAE = 31°, E on BC, F = AE x DC.
+        const B = [110, 205], Cc = [310, 205];
+        const u = [Math.cos(47 * Math.PI / 180), -Math.sin(47 * Math.PI / 180)];
+        const A = [B[0] + 190 * u[0], B[1] + 190 * u[1]];
+        const dLen = (Cc[0] - B[0]) / (2 * u[0]);
+        const D = [B[0] + dLen * u[0], B[1] + dLen * u[1]];
+        const angAE = Math.atan2(B[1] - A[1], B[0] - A[0]) - 31 * Math.PI / 180;
+        const tE = (B[1] - A[1]) / Math.sin(angAE);
+        const E = [A[0] + tE * Math.cos(angAE), B[1]];
+        const den = (E[0] - A[0]) * (Cc[1] - D[1]) - (E[1] - A[1]) * (Cc[0] - D[0]);
+        const tF = ((D[0] - A[0]) * (Cc[1] - D[1]) - (D[1] - A[1]) * (Cc[0] - D[0])) / den;
+        const F = [A[0] + tF * (E[0] - A[0]), A[1] + tF * (E[1] - A[1])];
         P([A, B, Cc], ink, 2.2, true);
         L(D[0], D[1], Cc[0], Cc[1], accent, 2);
         L(A[0], A[1], E[0], E[1], accent, 2);
-        const F = [228, 138];
-        C(F[0], F[1], 3.5, green);
-        T('A', 215, 20, 14); T('B', 56, 204, 14); T('C', 382, 204, 14);
-        T('D', 138, 100, 12); T('E', 268, 182, 12); T('F', 242, 132, 12, green);
-        T('47°', 96, 178, 12, red); T('31°', 200, 62, 12, red);
-        note('DB = DC、FはAEとDCの交点（模式図）');
+        C(D[0], D[1], 3.5, red); C(E[0], E[1], 3.5, red); C(F[0], F[1], 3.5, green);
+        T('A', A[0] + 4, A[1] - 14, 14); T('B', B[0] - 14, B[1] + 4, 14); T('C', Cc[0] + 14, Cc[1] + 4, 14);
+        T('D', D[0] - 14, D[1] - 4, 12, red); T('E', E[0], E[1] + 15, 12, red); T('F', F[0] + 14, F[1] - 6, 12, green);
+        T('47°', B[0] + 34, B[1] - 13, 12, red); T('31°', A[0] - 24, A[1] + 26, 12, red);
+        note('DB = DC、Eは辺BC上、FはAEとDCの交点');
         return true;
       }
       case 'R3A-suugaku-3-2-1':
       case 'R3A-suugaku-3-2-2': { // trapezoid AD//BC, angle ADC=90°, AD=2, BC=DC=6, E on DC (DE:EC=2:1), F=AC x EB
         bg();
-        const A = [218, 46], D = [318, 46], Cc = [318, 196], B = [118, 196];
+        // True scale (25px = 1cm): AD = 2, BC = DC = 6, DE:EC = 2:1, F = AC x EB computed.
+        const B = [130, 200], Cc = [280, 200], D = [280, 50], A = [230, 50];
+        const E = [280, 150];
+        const den = (Cc[0] - A[0]) * (E[1] - B[1]) - (Cc[1] - A[1]) * (E[0] - B[0]);
+        const tF = ((B[0] - A[0]) * (E[1] - B[1]) - (B[1] - A[1]) * (E[0] - B[0])) / den;
+        const F = [A[0] + tF * (Cc[0] - A[0]), A[1] + tF * (Cc[1] - A[1])];
         P([A, D, Cc, B], ink, 2.2, true);
         // right angle at D
-        L(306, 46, 306, 58, red, 1.8); L(306, 58, 318, 58, red, 1.8);
-        const E = [318, 146]; // DE:EC = 2:1 -> E is 2/3 down from D
+        L(268, 50, 268, 62, red, 1.8); L(268, 62, 280, 62, red, 1.8);
         L(A[0], A[1], Cc[0], Cc[1], accent, 2);
         L(B[0], B[1], E[0], E[1], accent, 2);
-        const F = [272, 128];
         C(E[0], E[1], 4, red); C(F[0], F[1], 3.5, green);
-        T('A', 204, 40, 14); T('D', 332, 40, 14); T('C', 332, 204, 14); T('B', 104, 204, 14);
-        T('E', 332, 146, 12, red); T('F', 258, 118, 12, green);
-        T('AD = 2cm', 268, 30, 11, sub); T('DC = 6cm', 356, 121, 11, sub); T('BC = 6cm', 218, 214, 11, sub);
+        T('A', 216, 44, 14); T('D', 294, 44, 14); T('C', 294, 206, 14); T('B', 116, 206, 14);
+        T('E', 294, 150, 12, red); T('F', F[0] - 14, F[1] - 8, 12, green);
+        T('AD = 2cm', 255, 32, 11, sub); T('DC = 6cm', 322, 125, 11, sub); T('BC = 6cm', 205, 216, 11, sub);
         T('DE：EC = 2：1', 150, 100, 11, sub);
         note('台形ABCD（AD // BC、∠ADC = 90°）');
         return true;
