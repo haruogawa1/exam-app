@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.11 資料・表の図表化</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.12 資料・表の図表化</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -3270,7 +3270,8 @@
       // ================= 数学 =================
       case 'R8-suugaku-1-8': { // ヒストグラム（度数は問題文の数値そのまま）
         const freq = [1, 4, 9, 8, 6, 1, 1, 0];
-        axes(45, 22, 360, 163, '通学時間 (分)', '度数 (人)');
+        axes(45, 22, 360, 163, null, '度数 (人)');
+        txt('通学時間 (分)', 225, 213, 11, sub); // below the tick labels (y=200)
         const bw = 360 / freq.length;
         freq.forEach((f, i) => {
           const bh = f * 16;
@@ -3280,40 +3281,47 @@
           txt(String(i * 5), 48 + i * bw, 200, 10, sub);
         });
         txt('40', 408, 200, 10, sub);
-        txt('生徒30人・平均値16分', W / 2, 226, 11, sub);
+        txt('生徒30人・平均値16分', W / 2, 228, 11, sub);
         return true;
       }
       case 'R8-suugaku-1-10': { // 二等辺三角形 AB=AC, DB⊥AC, EはBCの中点
         bg();
-        const A = [220, 32], B = [95, 195], C = [345, 195];
+        // Near to scale (BC:AB ≈ 112:160 vs stated 8:12); D is the true foot
+        // of the perpendicular from B onto AC (t≈0.756 along A→C).
+        const A = [220, 48], B = [164, 198], C = [276, 198];
         poly([A, B, C, A], ink, 2.2);
-        const D = [272, 105]; // on AC
+        const D = [262.3, 161.3]; // foot on AC, DB ⊥ AC
         line(B[0], B[1], D[0], D[1], accent, 2);
-        // right angle mark near D
-        poly([[262, 116], [252, 106], [262, 96]], red, 1.6);
-        const E = [(B[0] + C[0]) / 2, 195];
+        // right angle mark at D (arms parallel to DA and DB)
+        poly([[257.0, 147.3], [243.0, 152.5], [248.2, 166.6]], red, 1.6);
+        const E = [(B[0] + C[0]) / 2, 198];
         dot(D[0], D[1], 'D', accent); dot(E[0], E[1], 'E', grn);
-        txt('A', 220, 18, 14); txt('B', 80, 200, 14); txt('C', 360, 200, 14);
-        txt('AB = AC = 12cm', 130, 90, 12, sub);
-        txt('BC = 8cm', 220, 214, 12, sub);
-        txt('DB ⊥ AC', 300, 140, 11, accent);
+        txt('A', 220, 34, 14); txt('B', 150, 204, 14); txt('C', 290, 204, 14);
+        txt('AB = AC = 12cm', 118, 96, 12, sub);
+        txt('BC = 8cm', 220, 220, 12, sub);
+        txt('DB ⊥ AC', 322, 140, 11, accent);
         return true;
       }
       case 'R8-suugaku-2-2': { // 放物線 y=ax^2 上の A(x=2), B(x=4) と y軸上の C
         bg();
-        axes(60, 18, 340, 172, 'x', 'y');
+        // Origin O(90,190) at the axes crossing; x-scale 45px/unit, y-scale
+        // 18px/unit. Parabola y=190-0.003733(x-90)^2 (a≈0.42, schematic) passes
+        // through A(x=2) and B(x=4); C(90,118) is on the y-axis (y=4).
+        axes(90, 18, 320, 172, 'x', 'y');
+        const px2 = v => 90 + v * 45, py2 = v => 190 - v * 18;
+        const curveY = x => 190 - 0.003733 * (x - 90) * (x - 90);
         ctx.strokeStyle = accent; ctx.lineWidth = 2.4; ctx.beginPath();
-        for (let px = -120; px <= 165; px += 6) {
-          const x = 200 + px, y = 182 - (px * px) / 150;
-          px === -120 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        for (let x = 20; x <= 286; x += 6) {
+          x === 20 ? ctx.moveTo(x, curveY(x)) : ctx.lineTo(x, curveY(x));
         }
         ctx.stroke();
-        txt('O', 188, 196, 12);
-        dot(253, 155, 'A'); txt('x=2', 253, 172, 10, sub);
-        dot(307, 75, 'B'); txt('x=4', 307, 58, 10, sub);
-        dot(200, 118, 'C', grn); txt('C（y軸上, y=4）', 268, 118, 11, grn);
-        poly([[307, 75], [200, 118], [200, 182], [253, 155]], '#94a3b8', 1.2);
-        txt('y = ax²（a>0）', 110, 40, 12, accent);
+        txt('O', 78, 204, 12);
+        const A2 = [px2(2), curveY(px2(2))], B2 = [px2(4), curveY(px2(4))], C2 = [90, py2(4)];
+        poly([B2, C2, [90, 190], A2, B2], '#94a3b8', 1.2); // quadrilateral BCOA, closed
+        dot(A2[0], A2[1], 'A'); txt('x=2', A2[0], 178, 10, sub);
+        dot(B2[0], B2[1], 'B'); txt('x=4', B2[0], 52, 10, sub);
+        dot(C2[0], C2[1], 'C', grn); txt('C（y軸上, y=4）', 148, 124, 11, grn);
+        txt('y = ax²（a>0）', 140, 36, 12, accent);
         caption('四角形BCOAの位置関係（模式図）');
         return true;
       }
@@ -3330,13 +3338,15 @@
         const I = [(F.B[0] + F.F[0]) / 2, (F.B[1] + F.F[1]) / 2];
         dot(I[0], I[1], 'I', grn);
         if (qId === 'R8-suugaku-2-3-1') {
-          arrow(F.B[0], F.B[1], F.A[0] + 18, F.A[1], red);
+          arrow(F.B[0], F.B[1], F.A[0] + 6, F.A[1], red); // along BA, to A
           txt('P：B→A→D→C', 130, 215, 11, red);
-          arrow(F.B[0], F.B[1], F.C[0] - 18, F.C[1], sky);
+          arrow(F.B[0], F.B[1], F.C[0], F.C[1] - 6, sky); // along BC, to C
           txt('Q：B→C', 330, 215, 11, sky);
         } else {
-          dot(I[0], I[1] - 22, 'R', red);
-          arrow(I[0], I[1] - 14, F.F[0] - 6, F.F[1] + 8, red);
+          // R on segment BF, partway from I toward F, arrow along BF
+          const Rp = [I[0] + (F.F[0] - I[0]) * 0.4, I[1] + (F.F[1] - I[1]) * 0.4];
+          arrow(Rp[0], Rp[1], F.F[0] - 4, F.F[1] + 3, red);
+          dot(Rp[0], Rp[1], 'R', red);
           txt('R：Iを出発し BF上を往復', 220, 215, 11, red);
           txt('P, Q の動きは①と同じ', 220, 228, 10, sub);
         }
@@ -3345,43 +3355,45 @@
       }
       case 'R8-suugaku-3-1': { // 直径ABの半円, C,D on arc, CAとDBの交点E
         bg();
-        const O = [220, 175];
-        ctx.beginPath(); ctx.arc(O[0], O[1], 130, Math.PI, 0); ctx.stroke();
-        line(90, 175, 350, 175, ink, 2.2);
-        const C = [150, 78], D = [285, 62];
-        line(C[0], C[1], 90, 175, accent, 1.8); // C to A (left end)
-        line(D[0], D[1], 350, 175, accent, 1.8); // D to B(right)
-        // intersection E of CA and DB: CA line C(150,78)-A(90,175); DB line D(285,62)-B(350,175) -- they do not cross inside; use schematic E inside
-        const E = [222, 118];
-        line(C[0], C[1], E[0], E[1], accent, 1.8); line(D[0], D[1], E[0], E[1], accent, 1.8);
-        line(E[0], E[1], 90, 175, '#94a3b8', 1.2); line(E[0], E[1], 350, 175, '#94a3b8', 1.2);
+        // Smaller semicircle so E fits above it: C, D on the arc (±22° from
+        // vertical, schematic), E = intersection of lines AC and BD above.
+        const O = [220, 190], r3 = 90;
+        ctx.beginPath(); ctx.arc(O[0], O[1], r3, Math.PI, 0); ctx.stroke();
+        const A3 = [130, 190], B3 = [310, 190];
+        line(A3[0], A3[1], B3[0], B3[1], ink, 2.2);
+        const C = [186.3, 106.5], D = [253.7, 106.5]; // |OC|=|OD|=90
+        const E = [220, 56.5]; // lines AC and BD meet here (straight segments A-C-E, B-D-E)
+        line(A3[0], A3[1], E[0], E[1], accent, 1.8);
+        line(B3[0], B3[1], E[0], E[1], accent, 1.8);
         line(O[0], O[1], D[0], D[1], grn, 1.6); line(O[0], O[1], C[0], C[1], grn, 1.6);
         dot(E[0], E[1], 'E', red);
-        txt('A', 78, 190, 14); txt('B', 362, 190, 14); txt('O', 220, 192, 12);
-        txt('C', 138, 66, 14); txt('D', 285, 48, 14);
-        txt('∠DEC = 73°', 330, 110, 12, red);
+        txt('A', 116, 196, 14); txt('B', 324, 196, 14); txt('O', 220, 206, 12);
+        txt('C', 172, 100, 14); txt('D', 268, 100, 14);
+        txt('∠DEC = 73°', 338, 110, 12, red);
         caption('線分ABを直径とする半円O（模式図）');
         return true;
       }
       case 'R8-suugaku-3-2-1':
       case 'R8-suugaku-3-2-2': { // 正方形ABCD, E on BC, F on DC (FC=3), AFは∠DAEの二等分線
         bg();
-        const A = [120, 35], B = [300, 35], C = [300, 195], D = [120, 195];
+        // True square 160x160; FC=40px = 160*3/12. E is placed so AF visually
+        // bisects ∠DAE (∠DAF≈36.9°, ∠DAE≈69.4°) without being exact.
+        const A = [130, 30], B = [290, 30], C = [290, 190], D = [130, 190];
+        const E = [290, 90], F = [250, 190];
         if (qId === 'R8-suugaku-3-2-2') {
           ctx.fillStyle = 'rgba(79,70,229,0.15)';
           ctx.beginPath();
-          const E0 = [300, 130], F0 = [255, 195];
-          ctx.moveTo(A[0], A[1]); ctx.lineTo(E0[0], E0[1]); ctx.lineTo(C[0], C[1]); ctx.lineTo(F0[0], F0[1]); ctx.closePath(); ctx.fill();
+          ctx.moveTo(A[0], A[1]); ctx.lineTo(E[0], E[1]); ctx.lineTo(C[0], C[1]); ctx.lineTo(F[0], F[1]); ctx.closePath(); ctx.fill();
         }
         poly([A, B, C, D, A], ink, 2.2);
-        const E = [300, 130], F = [255, 195];
         line(A[0], A[1], E[0], E[1], accent, 1.8);
         line(A[0], A[1], F[0], F[1], red, 2);
         dot(E[0], E[1], 'E'); dot(F[0], F[1], 'F', red);
-        txt('A', 106, 32, 14); txt('B', 314, 32, 14); txt('C', 314, 198, 14); txt('D', 106, 198, 14);
-        txt('AB = 12cm', 210, 20, 12, sub);
-        txt('FC = 3cm', 262, 216, 11, red);
-        txt('AFは∠DAEの二等分線', 110, 90, 11, red);
+        txt('A', 116, 28, 14); txt('B', 304, 28, 14); txt('C', 304, 194, 14); txt('D', 116, 194, 14);
+        txt('AB = 12cm', 210, 16, 12, sub);
+        txt('FC = 3cm', 262, 212, 11, red);
+        txt('AFは∠DAEの', 167, 132, 11, red);
+        txt('二等分線', 167, 150, 11, red);
         return true;
       }
       case 'R8-suugaku-3-3-1':
@@ -3394,15 +3406,18 @@
         // base diagonals
         line(A[0], A[1], C[0], C[1], '#94a3b8', 1.2); line(B[0], B[1], D[0], D[1], '#94a3b8', 1.2);
         const E = [220, 172];
-        dot(E[0], E[1], 'E', accent);
         const F = [(O[0] + E[0]) / 2, (O[1] + E[1]) / 2];
+        // segment OE (interior, dashed) through its midpoint F
+        ctx.setLineDash([5, 4]); line(O[0], O[1], E[0], E[1], '#94a3b8', 1.6); ctx.setLineDash([]);
+        dot(E[0], E[1], 'E', accent);
         dot(F[0], F[1], 'F', red);
         if (qId === 'R8-suugaku-3-3-2') {
-          // cutting plane ABF meets OC, OD at G, H; shade trapezoid GHAB
-          const G = [268, 96], H2 = [205, 92];
+          // cutting plane ABF meets OC, OD at t=1/3 from O; shade trapezoid GHAB
+          const G = [258.3, 68.7], H2 = [205, 68.7];
           ctx.fillStyle = 'rgba(225,29,72,0.15)';
           ctx.beginPath(); ctx.moveTo(H2[0], H2[1]); ctx.lineTo(G[0], G[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(A[0], A[1]); ctx.closePath(); ctx.fill();
           line(A[0], A[1], F[0], F[1], red, 1.6); line(B[0], B[1], F[0], F[1], red, 1.6);
+          dot(E[0], E[1], 'E', accent); dot(F[0], F[1], 'F', red); // redraw over the shading
           dot(G[0], G[1], 'G', grn); dot(H2[0], H2[1], 'H', grn);
           txt('台形GHAB（平面ABFによる切断面）', 220, 224, 11, red);
         } else {
@@ -4087,7 +4102,8 @@
         bg();
         const classes = ['0.7〜1.1', '1.1〜1.3', '1.3〜1.5', '1.5〜2.0', '2.0〜2.5'];
         const freq = [4, 5, 26, 8, 7];
-        axes(48, 28, 360, 150, '重さ (kg)', '度数 (個)');
+        axes(48, 28, 360, 150, null, '度数 (個)');
+        T('重さ (kg)', 228, 216, 11, sub); // below the class labels (y=192)
         const bw = 360 / freq.length;
         freq.forEach((f, i) => {
           const bh = f * 5.4;
@@ -4101,14 +4117,16 @@
       }
       case 'R7-suugaku-1-10': { // quadrilateral ABCD, diagonals intersect at E, given angles only
         bg();
-        const A = [110, 45], B = [85, 185], Cc = [330, 195], D = [300, 40], E = [205, 118];
+        // Constructed so the four given angles read ≈36°/82°/50°/42° (模式図:
+        // D is pulled slightly toward E so ∠DAE, the asked angle, is not exact).
+        const A = [140.7, 49.3], B = [177.4, 196.2], Cc = [296, 179.6], D = [276.1, 38.2], E = [225, 120];
         P([A, B, Cc, D], ink, 2.2, true);
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.6); L(B[0], B[1], D[0], D[1], sub, 1.6);
-        T('A', 98, 36, 14); T('B', 70, 192, 14); T('C', 346, 202, 14); T('D', 314, 32, 14); T('E', 218, 106, 12, sub);
-        T('36°', 128, 66, 12, red);       // ∠BAE at A
-        T('82°', 190, 96, 12, red);       // ∠AED at E
-        T('50°', 118, 160, 12, red);      // ∠EBC at B
-        T('46°', 296, 172, 12, red);      // ∠ECD at C
+        T('A', 128, 42, 14); T('B', 164, 210, 14); T('C', 310, 186, 14); T('D', 290, 30, 14); T('E', 238, 108, 12, sub);
+        T('36°', 162, 82, 12, red);       // ∠BAE at A
+        T('82°', 225, 94, 12, red);       // ∠AED at E
+        T('50°', 212, 178, 12, red);      // ∠EBC at B
+        T('46°', 276, 150, 12, red);      // ∠ECD at C
         note('四角形ABCDと対角線の交点E（与えられた角のみ表示）');
         return true;
       }
@@ -4134,20 +4152,23 @@
       }
       case 'R7-suugaku-2-2': { // coordinate figure: A(-2,0) B(7,0) C(0,3), square DFGE, H on DE
         bg();
-        const X = v => 95 + (v + 2) * 31, Y = v => 188 - v * 44;
-        axes(60, 18, 350, 170, 'x', 'y');
-        L(X(-2), Y(0), X(7), Y(0), ink, 1.2); // x-axis emphasis is via axes(); draw CA, CB
+        // Equal x/y scale (34px/unit), origin at (150,188): the y-axis passes
+        // through C(0,3) and DFGE is a true square (side 2.25 units, D/E on CA/CB).
+        const X = v => 150 + v * 34, Y = v => 188 - v * 34;
+        axes(150, 30, 260, 158, 'x', 'y');
+        L(60, Y(0), X(7) + 22, Y(0), ink, 1.8); // x-axis extended left of the origin
         L(X(0), Y(3), X(-2), Y(0), ink, 2); L(X(0), Y(3), X(7), Y(0), ink, 2);
-        // square DFGE (schematic): DE parallel to x-axis
-        const Dy = Y(1.15);
-        L(X(-1.15), Dy, X(4.1), Dy, accent, 2.2);
-        L(X(-1.15), Dy, X(-1.15), Y(0), accent, 1.8); L(X(4.1), Dy, X(4.1), Y(0), accent, 1.8);
+        // square DFGE: D(-0.5,2.25) E(1.75,2.25) F(-0.5,0) G(1.75,0)
+        const Dy = Y(2.25);
+        L(X(-0.5), Dy, X(1.75), Dy, accent, 2.2);
+        L(X(-0.5), Dy, X(-0.5), Y(0), accent, 1.8); L(X(1.75), Dy, X(1.75), Y(0), accent, 1.8);
         dot(X(-2), Y(0), 'A', red); dot(X(7), Y(0), 'B', red); dot(X(0), Y(3), 'C', red);
-        T('O', X(0) - 10, Y(0) + 12, 11, sub);
-        T('D', X(-1.15) - 12, Dy, 12, accent); T('E', X(4.1) + 12, Dy, 12, accent);
-        T('F', X(-1.15), Y(0) + 14, 12, accent); T('G', X(4.1), Y(0) + 14, 12, accent);
-        T('H', X(1.2), Dy - 12, 12, green);
-        C(X(1.2), Dy, 4, green);
+        T('O', X(0) + 13, Y(0) + 14, 11, sub);
+        T('D', X(-0.5) - 13, Dy, 12, accent); T('E', X(1.75) + 13, Dy, 12, accent);
+        T('F', X(-0.5), Y(0) + 14, 12, accent); T('G', X(1.75), Y(0) + 14, 12, accent);
+        // H on DE at a non-committal position (its x-coordinate is the question)
+        T('H', X(0.7), Dy - 13, 12, green);
+        C(X(0.7), Dy, 4, green);
         note('A(-2,0) B(7,0) C(0,3)、DFGEは正方形（模式図）');
         return true;
       }
@@ -4163,7 +4184,7 @@
         // triangle APQ (figure element)
         L(90, 40, 90, 105, accent, 1.6); L(90, 40, 215, 40, green, 1.6); L(90, 105, 215, 40, sub, 1.4);
         // R path: C -> B -> A -> D -> C -> B
-        L(338, 178, 102, 178, red, 1.6); T('Rの進路 C→B→A→D→C→B', 220, 222, 11, red);
+        L(338, 178, 102, 178, red, 1.6); T('Rの進路 C→B→A→D→C→B', 220, 210, 11, red);
         C(350, 190, 6, red); T('R', 336, 176, 12, red);
         note('P：Aから辺ABを毎秒1cm／Q：Aから辺ADを毎秒2cm／R：Cから毎秒8cm');
         return true;
@@ -4187,19 +4208,20 @@
       case 'R7-suugaku-3-2-1':
       case 'R7-suugaku-3-2-2': { // rectangle AB=4, AD=6; E on AD (AE:ED=2:1), F on DC, DB ⟂ EF at G
         bg();
-        const A = [150, 30], B = [290, 30], Cc = [290, 210], D = [150, 210];
+        // Equal scale 30px/cm: 120x180px for AB=4, AD=6.
+        const A = [170, 30], B = [290, 30], Cc = [290, 210], D = [170, 210];
         P([A, B, Cc, D], ink, 2.2, true);
-        T('A', 136, 26, 14); T('B', 304, 26, 14); T('C', 304, 216, 14); T('D', 136, 216, 14);
-        T('AB = 4cm', 220, 16, 11, sub); T('AD = 6cm', 108, 120, 11, sub);
-        const E = [150, 90];                       // AE:ED = 2:1 on AD (top->bottom A..D)
-        const F = [245, 210];                      // F on DC
+        T('A', 156, 26, 14); T('B', 304, 26, 14); T('C', 304, 216, 14); T('D', 156, 216, 14);
+        T('AB = 4cm', 230, 16, 11, sub); T('AD = 6cm', 128, 120, 11, sub);
+        const E = [170, 150];                      // AE:ED = 120:60 = 2:1 on AD
+        const F = [260, 210];                      // F on DC; EF=(90,60) ⊥ DB=(120,-180)
         L(D[0], D[1], B[0], B[1], accent, 2);      // diagonal DB
         L(E[0], E[1], F[0], F[1], red, 2);         // EF perpendicular to DB
-        const G = [205, 142];
+        const G = [197.7, 168.5];                  // G = DB ∩ EF
         C(E[0], E[1], 4, red); C(F[0], F[1], 4, red); C(G[0], G[1], 4, green);
-        T('E', 136, 90, 12, red); T('F', 245, 196, 12, red); T('G', 218, 134, 12, green);
-        // right-angle mark at G
-        L(196, 148, 202, 158, green, 1.6); L(202, 158, 212, 152, green, 1.6);
+        T('E', 156, 150, 12, red); T('F', 274, 198, 12, red); T('G', 190, 152, 12, green);
+        // right-angle mark at G (arms parallel to DB and EF)
+        L(205.5, 156.8, 217.1, 164.6, green, 1.6); L(217.1, 164.6, 209.4, 176.2, green, 1.6);
         note('長方形ABCD、DB ⊥ EF（交点G）、AE：ED = 2：1');
         return true;
       }
@@ -4210,7 +4232,8 @@
         P([O, A], ink, 2); P([O, B], ink, 2); P([O, Cc], ink, 2); P([O, D], ink, 2);
         P([A, B, Cc, D], ink, 2, true);
         const pt = (Pp, Qq, t) => [Pp[0] + (Qq[0] - Pp[0]) * t, Pp[1] + (Qq[1] - Pp[1]) * t];
-        const E = pt(O, A, 2 / 3), F = pt(O, B, 1 / 2), G = pt(O, Cc, 0.55), Hh = pt(O, D, 0.78);
+        // CB//GF ⇒ OG:OC = OF:OB = 1:2; DA//HE ⇒ OH:OD = OE:OA = 2:3.
+        const E = pt(O, A, 2 / 3), F = pt(O, B, 1 / 2), G = pt(O, Cc, 1 / 2), Hh = pt(O, D, 2 / 3);
         P([E, F, G, Hh], green, 2, true, 'rgba(5,150,105,0.12)');
         [E, F, G, Hh].forEach(p => C(p[0], p[1], 4, green));
         T('O', 220, 14, 14); T('A', 116, 202, 13); T('B', 308, 202, 13); T('C', 358, 146, 13); T('D', 166, 142, 13);
@@ -4785,11 +4808,11 @@ return false;
       }
       case 'R5-suugaku-2-2': { // parallelogram ABCD, E on BC, AB=AE, lines AC/AE/DE
         bg();
-        const A = [110, 55], B = [80, 185], C = [340, 185], D = [370, 55], E = [215, 185];
+        const A = [110, 55], B = [80, 185], C = [340, 185], D = [370, 55], E = [140, 185];
         poly([A, B, C, D], ink, 2.2, true);
         poly([A, C], blue); poly([A, E], red); poly([D, E], green);
         // AB = AE tick marks
-        line(88, 115, 102, 121, red, 2.4); line(155, 115, 169, 109, red, 2.4);
+        line(88, 115, 102, 121, red, 2.4); line(118, 122, 132, 118, red, 2.4);
         dot(A[0], A[1], 'A', ink, 10); dot(B[0], B[1], 'B', ink, 10); dot(C[0], C[1], 'C', ink, 10); dot(D[0], D[1], 'D', ink, 10); dot(E[0], E[1], 'E', red, 10);
         caption('平行四辺形ABCD、Eは辺BC上の点、AB = AE');
         return true;
@@ -4811,7 +4834,7 @@ return false;
         bg();
         const O = [225, 118];
         ctx.beginPath(); ctx.arc(O[0], O[1], 88, 0, Math.PI * 2); ctx.stroke();
-        const A = [140, 100], B = [168, 188], C = [282, 188], D = [310, 100];
+        const A = [137, 118], B = [166.1, 183.4], C = [283.9, 183.4], D = [311.1, 99.7];
         poly([A, D], blue); poly([C, D], green); poly([O, B], amber); poly([A, O], ink);
         poly([B, C], '#94a3b8', 1.6); // BC (parallel to AO)
         dot(O[0], O[1], 'O', ink, 10); dot(A[0], A[1], 'A', ink, 10); dot(B[0], B[1], 'B', ink, 10); dot(C[0], C[1], 'C', ink, 10); dot(D[0], D[1], 'D', ink, 10);
@@ -4821,13 +4844,13 @@ return false;
       case 'R5-suugaku-3-2-1':
       case 'R5-suugaku-3-2-2': { // rectangle ABCD (AB vertical), E mid AB, F on AD, FE//DB
         bg();
-        const A = [85, 42], B = [85, 198], C = [355, 198], D = [355, 42], E = [85, 120], F = [205, 42];
+        const A = [85, 42], B = [85, 198], C = [355, 198], D = [355, 42], E = [85, 120], F = [220, 42];
         poly([A, B, C, D], ink, 2.2, true);
         poly([D, B], '#94a3b8', 1.8); // DB
         poly([F, C], blue); poly([D, E], green); poly([F, E], red);
         dot(A[0], A[1], 'A', ink, 10); dot(B[0], B[1], 'B', ink, 10); dot(C[0], C[1], 'C', ink, 10); dot(D[0], D[1], 'D', ink, 10);
         dot(E[0], E[1], 'E', red, 10); dot(F[0], F[1], 'F', red, 10);
-        txt('G', 232, 128, 11, blue); txt('H', 252, 108, 11, amber);
+        dot(247, 73.2, 'G', blue, 9); dot(265, 94, 'H', amber, 9);
         txt('AB = 6cm、AD = 10cm、EはABの中点、FE // DB', W / 2, 224, 11, sub);
         return true;
       }
@@ -4844,7 +4867,7 @@ return false;
         dot(A[0], A[1], 'A', ink, 9); dot(B[0], B[1], 'B', ink, 9); dot(C[0], C[1], 'C', ink, 9); dot(D[0], D[1], 'D', ink, 9);
         dot(A2[0], A2[1], 'E', sub, 9); dot(B2[0], B2[1], 'F', sub, 9); dot(C2[0], C2[1], 'G', sub, 9); dot(D2[0], D2[1], 'H', sub, 9);
         txt('AB = 3cm', 195, 42, 11, sub); txt('DC = 9cm', 195, 162, 11, sub);
-        txt('CB = DA = 5cm、AE = 7cm', 330, 90, 11, sub, 'left');
+        txt('CB = DA = 5cm', 330, 88, 11, sub, 'left'); txt('AE = 7cm', 330, 108, 11, sub, 'left');
         caption('底面が台形（AB // DC）の四角柱');
         return true;
       }
@@ -5490,12 +5513,12 @@ return false;
       // ================= R4A 数学 =================
       case 'R4A-suugaku-1-10': { // trapezoid AD//BC, diagonals intersect E, AD=6, AE=3, EC=7
         bg();
-        shape([[150, 60], [290, 60], [350, 170], [90, 170]], '#fff');
-        poly([[150, 60], [350, 170]], sub, 1.6); poly([[290, 60], [90, 170]], sub, 1.6);
-        pt(150, 60, 'A', -14, -4); pt(290, 60, 'B', 14, -4); pt(350, 170, 'C', 14, 6); pt(90, 170, 'D', -14, 6);
-        pt(228, 126, 'E', 16, 2);
+        shape([[164.3, 60], [275.7, 60], [350, 170], [90, 170]], '#fff');
+        poly([[164.3, 60], [350, 170]], sub, 1.6); poly([[275.7, 60], [90, 170]], sub, 1.6);
+        pt(164.3, 60, 'A', -14, -4); pt(90, 170, 'B', -14, 6); pt(350, 170, 'C', 14, 6); pt(275.7, 60, 'D', 14, -4);
+        pt(220, 93, 'E', 16, 2);
         txt(220, 42, 'AD = 6 cm', 12, accent); txt(220, 192, 'BC = ?', 12, accent);
-        txt(185, 92, 'AE=3', 11, sub); txt(272, 148, 'EC=7', 11, sub);
+        txt(180, 84, 'AE=3', 11, sub); txt(285, 145, 'EC=7', 11, sub);
         note('AD//BC の台形と対角線の交点E');
         return true;
       }
@@ -5504,8 +5527,8 @@ return false;
         axes(200, 35, 200, 150, 'x', 'y');
         ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(55, 185); ctx.lineTo(200, 185); ctx.stroke(); ctx.strokeStyle = ink;
-        shape([[200, 65], [140, 185], [320, 185], [260, 95]], 'rgba(79,70,229,0.12)');
-        pt(200, 65, 'A(0,6)', 34, -2); pt(140, 185, 'B(-3,0)', -6, 16); pt(320, 185, 'C(6,0)', 4, 16); pt(260, 95, 'D(3,4)', 32, -2);
+        shape([[200, 65], [140, 185], [320, 185], [260, 105]], 'rgba(79,70,229,0.12)');
+        pt(200, 65, 'A(0,6)', 34, -2); pt(140, 185, 'B(-3,0)', -6, 16); pt(320, 185, 'C(6,0)', 4, 16); pt(260, 105, 'D(3,4)', 32, -2);
         pt(200, 185, 'O', -12, 14);
         dot(95, 185, 'E', '#e11d48'); txt(95, 160, 'Eはx軸上の動点', 11, '#e11d48');
         note('四角形ABCDと x軸上の点E');
@@ -5525,25 +5548,34 @@ return false;
       case 'R4A-suugaku-3-1': { // circle, inscribed quadrilateral, AC bisects angle BAD, angle DEC=86, BCE=21
         bg();
         ctx.beginPath(); ctx.arc(220, 118, 82, 0, Math.PI * 2); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
-        const A = [160, 55], B = [295, 80], C = [285, 180], D = [150, 165], E = [222, 122];
+        const A = [157.2, 65.3], B = [208.6, 36.8], C = [289.5, 161.5], D = [142.0, 143.3], E = [180.3, 82.1];
         shape([A, B, C, D], 'rgba(79,70,229,0.08)');
         poly([A, C], sub, 1.6); poly([B, D], sub, 1.6);
-        pt(A[0], A[1], 'A', -14, -4); pt(B[0], B[1], 'B', 14, -6); pt(C[0], C[1], 'C', 14, 8); pt(D[0], D[1], 'D', -14, 8); pt(E[0], E[1], 'E', 14, -4);
+        pt(A[0], A[1], 'A', -14, -4); pt(B[0], B[1], 'B', 0, -14); pt(C[0], C[1], 'C', 14, 8); pt(D[0], D[1], 'D', -14, 8); pt(E[0], E[1], 'E', 14, -4);
         txt(300, 205, '∠DEC=86°、∠BCE=21°', 11, accent);
-        txt(105, 40, 'ACは∠BADの二等分線', 11, sub);
+        txt(90, 28, 'ACは∠BADの二等分線', 11, sub);
         note('円に内接する四角形ABCD');
         return true;
       }
       case 'R4A-suugaku-3-2-1':
       case 'R4A-suugaku-3-2-2': { // rectangle with interior point E joined to vertices
         bg();
-        shape([[110, 45], [330, 45], [330, 180], [110, 180]], '#fff');
-        pt(110, 45, 'A', -14, -4); pt(330, 45, 'B', 14, -4); pt(330, 180, 'C', 14, 6); pt(110, 180, 'D', -14, 6);
-        [[110, 45], [330, 45], [330, 180], [110, 180]].forEach(v => poly([[205, 118], v], sub, 1.5));
-        dot(205, 118, 'E', '#e11d48');
+        // 3-2-1: E at 0.40 of width from AD, 0.25 of height from AB (areas 16/80, 10/80).
+        // 3-2-2: same area ratios plus angle BAE=45deg force height:width = 1.6:1.
+        const is2 = qId.endsWith('3-2-2');
+        const R = is2 ? [[170, 35], [270, 35], [270, 195], [170, 195]] : [[110, 45], [330, 45], [330, 180], [110, 180]];
+        const E = is2 ? [210, 75] : [198, 78.8];
+        shape(R, '#fff');
+        pt(R[0][0], R[0][1], 'A', -14, -4); pt(R[1][0], R[1][1], 'B', 14, -4); pt(R[2][0], R[2][1], 'C', 14, 6); pt(R[3][0], R[3][1], 'D', -14, 6);
+        R.forEach(v => poly([E, v], sub, 1.5));
+        dot(E[0], E[1], 'E', '#e11d48');
         txt(220, 22, '長方形ABCD（80cm²）と内部の点E', 12, accent);
-        txt(150, 82, '△ABE 10cm²', 11, sub); txt(140, 155, '△AED 16cm²', 11, sub);
-        if (qId.endsWith('3-2-2')) txt(255, 70, '∠BAE=45°', 11, '#e11d48');
+        if (is2) {
+          txt(335, 62, '△ABE 10cm²', 11, sub); txt(105, 115, '△AED 16cm²', 11, sub);
+          txt(238, 58, '∠BAE=45°', 11, '#e11d48');
+        } else {
+          txt(208, 63, '△ABE 10cm²', 11, sub); txt(140, 112, '△AED 16cm²', 11, sub);
+        }
         note('Eと各頂点を結んだ図');
         return true;
       }
@@ -5556,7 +5588,7 @@ return false;
         pt(A[0], A[1], 'A', 0, -14); pt(B[0], B[1], 'B', -14, 4); pt(C[0], C[1], 'C', 2, 16); pt(D[0], D[1], 'D', 14, 2); pt(E[0], E[1], 'E', -16, -4);
         const F = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2];
         dot(F[0], F[1], 'F', '#e11d48');
-        txt(90, 205, 'AB=4cm（全ての辺が等しい正四角すい）', 11, accent);
+        txt(220, 214, 'AB=4cm（全ての辺が等しい正四角すい）', 11, accent);
         txt(330, 70, 'Gは辺AC上', 11, sub); txt(330, 90, 'Hは辺AD上', 11, sub);
         note('経路 E→H→G→F の和が最小になるとき');
         return true;
@@ -5933,8 +5965,8 @@ return false;
       }
       case 'R4B-suugaku-2-2': { // two parabolas: y=(1/2)x^2 A(-2) B(4); y=-(1/4)x^2 C,D
         bg();
-        axes(205, 30, 205, 160, 'x', 'y');
-        ctx.beginPath(); ctx.moveTo(60, 190); ctx.lineTo(205, 190); ctx.stroke();
+        axes(205, 30, 205, 120, 'x', 'y');
+        ctx.beginPath(); ctx.moveTo(60, 150); ctx.lineTo(205, 150); ctx.stroke();
         ctx.strokeStyle = accent; ctx.lineWidth = 2.4; ctx.beginPath();
         for (let px = -130; px <= 130; px += 6) {
           const x = 205 + px, y = 150 - (px * px) / 130;
@@ -5947,9 +5979,9 @@ return false;
           px === -140 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
         }
         ctx.stroke(); ctx.strokeStyle = ink;
-        pt(165, 134, 'A', -16, -2); pt(285, 88, 'B', 14, -4);
-        pt(235, 158, 'C', 12, 10); pt(125, 176, 'D', -14, 8);
-        txt(330, 45, 'y=½x²', 12, accent); txt(90, 215, 'y=−¼x²', 12, '#e11d48');
+        pt(165, 137.7, 'A', -16, -2); pt(285, 100.8, 'B', 14, -4);
+        pt(235, 153.5, 'C', 12, 10); pt(125, 174.6, 'D', -14, 8);
+        txt(330, 45, 'y=½x²', 12, accent); txt(105, 208, 'y=−¼x²', 12, '#e11d48');
         note('四角形ADCBが平行四辺形になるとき');
         return true;
       }
@@ -5987,11 +6019,11 @@ return false;
         bg();
         shape([[90, 35], [350, 35], [350, 195], [90, 195]], '#fff');
         pt(90, 35, 'A', -14, -4); pt(90, 195, 'B', -14, 6); pt(350, 195, 'C', 14, 6); pt(350, 35, 'D', 14, -4);
-        const P = [[215, 35], [300, 105], [262, 195], [150, 178], [140, 82]];
+        const P = [[215, 35], [152.7, 112], [206.6, 195], [302.3, 169.4], [307.4, 70.5]];
         shape(P, 'rgba(79,70,229,0.13)');
-        pt(P[0][0], P[0][1], 'E', 0, -14); pt(P[1][0], P[1][1], 'F', 15, -2); pt(P[2][0], P[2][1], 'G', 2, 15); pt(P[3][0], P[3][1], 'H', -4, 15); pt(P[4][0], P[4][1], 'I', -15, -2);
+        pt(P[0][0], P[0][1], 'E', 0, 17); pt(P[1][0], P[1][1], 'F', -15, -2); pt(P[2][0], P[2][1], 'G', 0, 15); pt(P[3][0], P[3][1], 'H', 0, 16); pt(P[4][0], P[4][1], 'I', 15, -2);
         txt(220, 18, '長方形ABCDと正五角形EFGHI', 12, accent);
-        txt(120, 120, '∠DEI=21°', 11, '#e11d48');
+        txt(268, 80, '∠DEI=21°', 11, '#e11d48');
         note('Eは辺AD上、Gは辺BC上にある');
         return true;
       }
@@ -6001,7 +6033,7 @@ return false;
         const A = [110, 70], B = [230, 70], C = [230, 190], D = [110, 190];
         const E = [165, 30], F = [285, 30], G = [285, 150], H = [165, 150];
         shape([A, B, C, D], 'rgba(79,70,229,0.06)'); shape([E, F, G, H], 'rgba(79,70,229,0.06)');
-        [A, E], [B, F], [C, G], [D, H].forEach(pr => poly(pr, ink, 1.8));
+        [[A, E], [B, F], [C, G], [D, H]].forEach(pr => poly(pr, ink, 1.8));
         pt(A[0], A[1], 'A', -14, -4); pt(B[0], B[1], 'B', 14, -4); pt(C[0], C[1], 'C', 14, 6); pt(D[0], D[1], 'D', -14, 6);
         pt(E[0], E[1], 'E', -14, -4); pt(F[0], F[1], 'F', 14, -4); pt(G[0], G[1], 'G', 14, 2); pt(H[0], H[1], 'H', -14, 2);
         const I = [A[0] + (B[0] - A[0]) * 2 / 3, A[1]];
@@ -6017,12 +6049,12 @@ return false;
         bg();
         ctx.beginPath(); ctx.arc(190, 118, 82, 0, Math.PI * 2); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
         poly([[108, 118], [272, 118]], ink, 2);
-        const D = [138, 62], C = [238, 58], E = [330, 118];
+        const D = [169.5, 38.6], C = [261.8, 78.3], E = [354, 118];
         poly([D, C], accent, 2.2); poly([C, E], accent, 2.2);
         poly([D, [108, 118]], sub, 1.5); poly([C, [272, 118]], sub, 1.5); poly([[108, 118], C], sub, 1.5);
         pt(108, 118, 'A', -14, 6); pt(272, 118, 'B', 4, 16); pt(190, 118, 'O', 0, 16);
         pt(D[0], D[1], 'D', -12, -6); pt(C[0], C[1], 'C', 10, -8); pt(E[0], E[1], 'E', 12, 4);
-        txt(220, 222, 'DC=CE、AO=BE、半径4cm', 11, accent);
+        txt(220, 18, 'DC=CE、AO=BE、半径4cm', 11, accent);
         note('ABを直径とする円O');
         return true;
       }
@@ -6517,10 +6549,10 @@ return true;
 
 case 'R6-suugaku-3-1': { // AB=AC isosceles, D on AC with AC⊥DB, E on line DB, EF//BC, ∠FEB=21°
 bg();
-const A = [220, 30], B = [110, 190], Cc = [330, 190];
-const D = [259.4, 87.3]; // foot of perpendicular from B onto AC
-const E = [326.6, 41.1]; // line DB extended beyond D
-const F = [212.4, 41.1]; // line through E parallel to BC meets AB
+const A = [220, 32], B = [155, 201], Cc = [285, 201];
+const D = [268.2, 157.4]; // foot of perpendicular from B onto AC
+const E = [340, 129.8]; // line DB extended beyond D
+const F = [182.4, 129.8]; // line through E parallel to BC meets AB
 P([A, B, Cc], ink, 2, true, 'rgba(79,70,229,0.06)');
 L(B[0], B[1], E[0], E[1], accent, 2); // line DB extended to E
 L(F[0], F[1], E[0], E[1], accent, 2); // FE // BC
@@ -6529,8 +6561,8 @@ rightAngle(D[0], D[1], A[0], A[1], B[0], B[1], 13);
 C(D[0], D[1], 3, accent, null); C(E[0], E[1], 3, accent, null); C(F[0], F[1], 3, accent, null);
 // given angle at E (between FE and EB)
 ctx.strokeStyle = red; ctx.lineWidth = 1.6;
-ctx.beginPath(); ctx.arc(E[0], E[1], 26, Math.PI * 0.78, Math.PI * 1.0); ctx.stroke();
-T('21°', E[0] - 34, E[1] + 16, 12, red);
+ctx.beginPath(); ctx.arc(E[0], E[1], 26, Math.atan2(B[1] - E[1], B[0] - E[0]), Math.PI); ctx.stroke();
+T('21°', E[0] - 30, E[1] + 8, 12, red);
 T('A', A[0], A[1] - 15); T('B', B[0] - 13, B[1] + 5); T('C', Cc[0] + 13, Cc[1] + 5);
 T('D', D[0] + 15, D[1] + 12, 12, accent); T('E', E[0] + 13, E[1] - 8, 12, accent); T('F', F[0] - 13, F[1] - 6, 12, accent);
 note('AB＝AC、AC⊥DB、FE//BC、∠FEB＝21°');
@@ -6556,7 +6588,7 @@ return true;
 case 'R6-suugaku-3-2-2': { // same square + G on AD (∠GAF=∠GFE), H on EB with ∠GHE=90°
 bg();
 const A = [140, 35], B = [300, 35], Cc = [300, 195], D = [140, 195];
-const E = [220, 195], F = [260, 115], G = [140, 80], H = [250, 135]; // H = foot from G onto EB
+const E = [220, 195], F = [260, 115], G = [140, 130], H = [230, 175]; // H = foot from G onto EB
 P([A, B, Cc, D], ink, 2, true, 'rgba(79,70,229,0.06)');
 L(E[0], E[1], B[0], B[1], accent, 2); // EB
 L(A[0], A[1], F[0], F[1], sub, 1.8); // AF
@@ -6568,7 +6600,7 @@ rightAngle(H[0], H[1], G[0], G[1], B[0], B[1], 12);
 // equal-angle arcs: ∠GAF at A and ∠GFE at F (same single-arc style)
 ctx.strokeStyle = red; ctx.lineWidth = 1.6;
 ctx.beginPath(); ctx.arc(A[0], A[1], 24, Math.PI * 0.18, Math.PI * 0.5); ctx.stroke();
-ctx.beginPath(); ctx.arc(F[0], F[1], 24, Math.PI * 0.65, Math.PI * 1.09); ctx.stroke();
+ctx.beginPath(); ctx.arc(F[0], F[1], 24, Math.PI * 0.65, Math.PI * 0.96); ctx.stroke();
 C(E[0], E[1], 3, accent, null); C(F[0], F[1], 3, red, null); C(G[0], G[1], 3, green, null); C(H[0], H[1], 3, green, null);
 T('A', A[0] - 13, A[1] - 6); T('B', B[0] + 13, B[1] - 6); T('C', Cc[0] + 13, Cc[1] + 6); T('D', D[0] - 13, D[1] + 6);
 T('E', E[0], E[1] + 15, 12, accent); T('F', F[0] + 15, F[1] - 8, 12, red);
@@ -6580,15 +6612,15 @@ return true;
 
 case 'R6-suugaku-3-3-1': { // semicircle, diameter AB, CA=CB=6cm, D on arc CB, DA:DB=3:1
 bg();
-const A = [70, 170], B = [370, 170], O = [220, 170], Cc = [220, 20], D = [356, 107];
-ctx.beginPath(); ctx.arc(O[0], O[1], 150, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+const A = [75, 165], B = [365, 165], O = [220, 165], Cc = [220, 20], D = [336, 78];
+ctx.beginPath(); ctx.arc(O[0], O[1], 145, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
 L(A[0], A[1], B[0], B[1], ink, 2); // diameter AB
 L(Cc[0], Cc[1], A[0], A[1], accent, 2); L(Cc[0], Cc[1], B[0], B[1], accent, 2);
 L(D[0], D[1], A[0], A[1], green, 2); L(D[0], D[1], B[0], B[1], green, 2);
 C(O[0], O[1], 3.5, ink, null); C(Cc[0], Cc[1], 3, accent, null); C(D[0], D[1], 3, green, null);
 tick(Cc[0], Cc[1], A[0], A[1], 1); tick(Cc[0], Cc[1], B[0], B[1], 1); // CA = CB
 T('A', A[0] - 13, A[1] + 4); T('B', B[0] + 13, B[1] + 4); T('O', O[0], O[1] + 16, 12, sub);
-T('C', Cc[0], Cc[1] - 14, 12, accent); T('D', D[0] + 13, D[1] - 8, 12, green);
+T('C', Cc[0] + 14, Cc[1] - 4, 12, accent); T('D', D[0] + 13, D[1] - 8, 12, green);
 T('CA＝CB＝6cm', 130, 60, 12, sub);
 T('DA：DB＝3：1', 330, 55, 12, sub);
 note('ABを直径とする半円O（△DABの面積が問い）');
@@ -6597,17 +6629,17 @@ return true;
 
 case 'R6-suugaku-3-3-2': { // same figure + E = CB∩DA, △EAB rotated about AB
 bg();
-const A = [70, 170], B = [370, 170], O = [220, 170], Cc = [220, 20], D = [356, 107], E = [315.8, 115.8];
-ctx.beginPath(); ctx.arc(O[0], O[1], 150, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+const A = [75, 165], B = [365, 165], O = [220, 165], Cc = [220, 20], D = [336, 78], E = [292.5, 92.5];
+ctx.beginPath(); ctx.arc(O[0], O[1], 145, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
 // rotation path of E about axis AB (dashed ellipse)
 ctx.setLineDash([5, 4]); ctx.strokeStyle = red; ctx.lineWidth = 1.6;
-ctx.beginPath(); ctx.ellipse(E[0], 170, 17, 54, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+ctx.beginPath(); ctx.ellipse(E[0], 165, 17, 72.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
 P([A, B, [E[0], E[1]]], ink, 2, true, 'rgba(225,29,72,0.10)'); // △EAB
 L(Cc[0], Cc[1], A[0], A[1], accent, 1.8); L(Cc[0], Cc[1], B[0], B[1], accent, 1.8);
 L(D[0], D[1], A[0], A[1], green, 1.8); L(D[0], D[1], B[0], B[1], green, 1.8);
 C(O[0], O[1], 3.5, ink, null); C(Cc[0], Cc[1], 3, accent, null); C(D[0], D[1], 3, green, null); C(E[0], E[1], 3.5, red, null);
 T('A', A[0] - 13, A[1] + 4); T('B', B[0] + 13, B[1] + 4); T('O', O[0], O[1] + 16, 12, sub);
-T('C', Cc[0], Cc[1] - 14, 12, accent); T('D', D[0] + 13, D[1] - 8, 12, green); T('E', E[0] + 14, E[1] - 10, 12, red);
+T('C', Cc[0] + 14, Cc[1] - 4, 12, accent); T('D', D[0] + 13, D[1] - 8, 12, green); T('E', E[0] + 14, E[1] - 10, 12, red);
 T('CA＝CB＝6cm、DA：DB＝3：1', 185, 42, 12, sub);
 note('EはCBとDAの交点。△EABをABを軸に1回転（体積が問い）');
 return true;
@@ -6839,11 +6871,14 @@ return false;
         bg();
         const O = [215, 122], r = 84;
         C(O[0], O[1], r, '#eff6ff', ink);
-        const A = [215, 38], B = [152, 186], Cc = [292, 178];
+        // A at top, B / C at canvas angles 120 / 60 deg on the circle: |OB| = |OC| = r and
+        // the inscribed angle BAC subtends the 60 deg arc B*C, so angle BAC = 30 deg exactly.
+        const onC = deg => [O[0] + r * Math.cos(deg * Math.PI / 180), O[1] + r * Math.sin(deg * Math.PI / 180)];
+        const A = onC(-90), B = onC(120), Cc = onC(60);
         P([A, B, Cc], accent, 2, true);
         C(O[0], O[1], 3.5, ink);
-        T('O', 228, 112, 12, sub); T('A', 215, 24, 14); T('B', 138, 196, 14); T('C', 306, 188, 14);
-        T('30°', 215, 66, 13, red);
+        T('O', 228, 112, 12, sub); T('A', 215, 24, 14); T('B', 160, 206, 14); T('C', 270, 206, 14);
+        T('30°', 215, 88, 13, red);
         T('半径 6cm', 330, 60, 11, sub);
         note('円Oの周上の点A・B・C（∠BAC = 30°）');
         return true;
@@ -6851,7 +6886,8 @@ return false;
       case 'R3A-suugaku-2-1': { // parabola y=(1/4)x^2, A right (y=9), B (-4,4), C on y-axis, quadrilateral CBOA
         bg();
         const X = v => 205 + v * 21, Y = v => 196 - v * 13.5;
-        axes(40, 16, 372, 180, 'x', 'y');
+        L(X(0), 16, X(0), 208, ink, 1.8); L(40, Y(0), 412, Y(0), ink, 1.8); // axes through origin O = (205, 196); C is on the y-axis
+        T('x', 420, Y(0), 11, sub); T('y', X(0) + 13, 22, 11, sub);
         const pts = [];
         for (let v = -6.8; v <= 6.8; v += 0.2) pts.push([X(v), Y(v * v / 4)]);
         P(pts, accent, 2.2);
@@ -6859,7 +6895,7 @@ return false;
         P([Cc, B, O, A], green, 2, true, 'rgba(5,150,105,0.08)');
         [[A, 'A'], [B, 'B'], [Cc, 'C']].forEach(p => { C(p[0][0], p[0][1], 4, red); });
         T('A', A[0] + 14, A[1], 13); T('B', B[0] - 13, B[1], 13); T('C', Cc[0] - 13, Cc[1], 13); T('O', O[0] - 11, O[1] + 11, 11, sub);
-        T('点Aのy座標は9', 330, 34, 11, sub); T('点Bのx座標は−4', 92, 96, 11, sub);
+        T('点Aのy座標は9', 330, 34, 11, sub); T('点Bのx座標は−4', 82, 28, 11, sub);
         note('四角形CBOA（CAはx軸と平行、Cはy軸上）');
         return true;
       }
@@ -6930,16 +6966,16 @@ return false;
       case 'R3A-suugaku-3-3-1':
       case 'R3A-suugaku-3-3-2': { // triangle ABC, D on BC (BD:DC=3:2), AD perpendicular, E on AD, segment BE
         bg();
-        const A = [196, 30], B = [66, 198], Cc = [372, 198];
-        const D = [196, 198];
+        const B = [66, 198], Cc = [372, 198];
+        const D = [B[0] + (Cc[0] - B[0]) * 3 / 5, 198]; // BD : DC = 3 : 2
+        const A = [D[0], 30], E = [D[0], 128]; // AD perpendicular to BC, E on AD (position schematic)
         P([A, B, Cc], ink, 2.2, true);
         L(A[0], A[1], D[0], D[1], accent, 2);
-        L(196, 184, 210, 184, red, 1.8); L(210, 184, 210, 198, red, 1.8); // right angle at D
-        const E = [196, 128];
+        L(D[0], 184, D[0] + 14, 184, red, 1.8); L(D[0] + 14, 184, D[0] + 14, 198, red, 1.8); // right angle at D
         L(B[0], B[1], E[0], E[1], green, 2);
         C(E[0], E[1], 4, green); C(D[0], D[1], 3.5, ink);
-        T('A', 196, 16, 14); T('B', 52, 206, 14); T('C', 386, 206, 14); T('D', 196, 214, 12); T('E', 182, 128, 12, green);
-        T('BD：DC = 3：2', 290, 178, 11, sub);
+        T('A', A[0], 16, 14); T('B', 52, 206, 14); T('C', 386, 206, 14); T('D', D[0], 214, 12); T('E', E[0] - 14, 128, 12, green);
+        T('BD：DC = 3：2', 150, 214, 11, sub);
         note('AD ⊥ BC、Eは線分AD上の点（模式図）');
         return true;
       }
@@ -6948,11 +6984,12 @@ return false;
       case 'R3B-suugaku-1-10': { // triangle ABC, D on AB near B, CD drawn; AB=6, AC=5, angle DBC = angle ACD
         bg();
         const A = [215, 32], B = [76, 198], Cc = [360, 198];
-        const D = [118, 128];
+        const D = [A[0] + 0.58 * (B[0] - A[0]), A[1] + 0.58 * (B[1] - A[1])]; // D on side AB, B-side half (schematic)
+
         P([A, B, Cc], ink, 2.2, true);
         L(D[0], D[1], Cc[0], Cc[1], accent, 2);
         C(D[0], D[1], 4, red);
-        T('A', 215, 18, 14); T('B', 62, 206, 14); T('C', 374, 206, 14); T('D', 102, 122, 12, red);
+        T('A', 215, 18, 14); T('B', 62, 206, 14); T('C', 374, 206, 14); T('D', D[0] - 16, D[1] - 6, 12, red);
         T('AB = 6cm', 128, 92, 11, sub); T('AC = 5cm', 306, 92, 11, sub);
         note('条件：∠DBC = ∠ACD（Dは辺AB上の点）');
         return true;
@@ -6960,7 +6997,8 @@ return false;
       case 'R3B-suugaku-2-1': { // hyperbola y=5/x, A(1,5) B(3,5/3), C,D on x-axis, E = AC x BO
         bg();
         const X = v => 92 + v * 52, Y = v => 192 - v * 29;
-        axes(52, 14, 356, 178, 'x', 'y');
+        L(X(0), 14, X(0), 204, ink, 1.8); L(52, Y(0), 408, Y(0), ink, 1.8); // axes through origin O = (92, 192)
+        T('x', 418, Y(0), 11, sub); T('y', X(0) - 12, 18, 11, sub);
         const pts = [];
         for (let v = 0.88; v <= 4.3; v += 0.08) pts.push([X(v), Y(5 / v)]);
         P(pts, accent, 2.2);
@@ -6971,8 +7009,8 @@ return false;
         C(E[0], E[1], 4, red);
         T('A', A[0] - 12, A[1], 13); T('B', B[0] + 13, B[1], 13);
         T('C', Cc[0], Cc[1] + 13, 12); T('D', D[0], D[1] + 13, 12); T('O', O[0] - 11, O[1] + 11, 11, sub);
-        T('E', E[0] + 13, E[1], 12, red);
-        T('Aのx座標は1', 96, 30, 11, sub, 'left'); T('Bのx座標は3', 262, 96, 11, sub, 'left');
+        T('E', E[0] + 20, E[1] + 6, 12, red);
+        T('Aのx座標は1', 196, 24, 11, sub); T('Bのx座標は3', 262, 96, 11, sub, 'left');
         note('y = 5/x のグラフ、AC・BDはy軸と平行、EはACとBOの交点');
         return true;
       }
@@ -6993,15 +7031,18 @@ return false;
         const O = [196, 116], r = 82;
         C(O[0], O[1], r, '#eff6ff', ink);
         const A = [O[0] - r, O[1]], B = [O[0] + r, O[1]];
-        const Cp = [O[0] + 52, O[1] - 63], D = [O[0] + 46, O[1] + 68];
-        const E = [392, 168];
-        L(A[0], A[1], E[0], E[1], ink, 2); // AB extended to E
+        // E on line AB with angle CEB = 42 deg: sin(42 deg) = r / OE, and C is the tangent
+        // point, at 48 deg above the horizontal from O (OC perpendicular to CE).
+        const E = [O[0] + r / Math.sin(42 * Math.PI / 180), O[1]];
+        const Cp = [O[0] + r * Math.cos(48 * Math.PI / 180), O[1] - r * Math.sin(48 * Math.PI / 180)];
+        const D = [O[0] + r * Math.cos(56 * Math.PI / 180), O[1] + r * Math.sin(56 * Math.PI / 180)]; // D on circle, lower right
+        L(A[0], A[1], E[0], E[1], ink, 2); // diameter AB extended to E (horizontal)
         L(Cp[0], Cp[1], D[0], D[1], accent, 2); L(A[0], A[1], D[0], D[1], accent, 2);
-        L(Cp[0], Cp[1], E[0], E[1], green, 2.2); // tangent line
+        L(Cp[0], Cp[1], E[0], E[1], green, 2.2); // tangent line at C
         C(O[0], O[1], 3, ink);
-        T('A', A[0] - 12, A[1], 14); T('B', B[0] + 4, B[1] - 14, 14); T('O', O[0], O[1] + 15, 11, sub);
-        T('C', Cp[0] + 6, Cp[1] - 14, 14); T('D', D[0] + 8, D[1] + 12, 14); T('E', E[0] + 8, E[1] + 8, 14);
-        T('42°', 356, 146, 12, red);
+        T('A', A[0] - 12, A[1], 14); T('B', B[0], B[1] + 16, 14); T('O', O[0], O[1] + 15, 11, sub);
+        T('C', Cp[0] + 7, Cp[1] - 13, 14); T('D', D[0] + 12, D[1] + 12, 14); T('E', E[0] + 15, E[1], 14);
+        T('42°', 281, 102, 12, red);
         note('ABを直径とする円O、点Cにおける接線と直線ABの交点がE');
         return true;
       }
@@ -8046,20 +8087,24 @@ return false;
       // ================= 数学 A =================
       case 'R2A-suugaku-1-9': { // two circles tangent to line l, radii 4 & 2, PQ=5
         bg();
-        const Pc = [150, 152], Qc = [308, 158], rp = 62, rq = 31;
+        // True scale 17px = 1cm: rp = 68, rq = 34, PQ = 85 (circles overlap, as stated).
+        // Common external tangent: unit normal n with n.x = (rp - rq) / PQ = 34 / 85 = 0.4,
+        // so A = P + rp*n and B = Q + rq*n lie exactly on line l and PA, QB are perpendicular to l.
+        const Pc = [148, 150], Qc = [233, 150], rp = 68, rq = 34;
+        const n = [0.4, -Math.sqrt(1 - 0.16)], d = [-n[1], n[0]];
+        const A = [Pc[0] + rp * n[0], Pc[1] + rp * n[1]], B = [Qc[0] + rq * n[0], Qc[1] + rq * n[1]];
         C(Pc[0], Pc[1], rp, '#e0e7ff'); C(Qc[0], Qc[1], rq, '#dcfce7');
-        // tangent points (upper right of each circle)
-        const A = [Pc[0] + rp * 0.64, Pc[1] - rp * 0.77], B = [Qc[0] + rq * 0.55, Qc[1] - rq * 0.83];
-        L(58, 58, 402, 148, ink, 2.2); // line l through A, B (extended)
+        C(Pc[0], Pc[1], rp, null); C(Qc[0], Qc[1], rq, null); // both circumferences visible in the overlap
+        L(A[0] - 135 * d[0], A[1] - 135 * d[1], B[0] + 140 * d[0], B[1] + 140 * d[1], ink, 2.2); // line l through A, B
         L(Pc[0], Pc[1], A[0], A[1], sub, 1.4); L(Qc[0], Qc[1], B[0], B[1], sub, 1.4);
         L(Pc[0], Pc[1], Qc[0], Qc[1], red, 1.8, [5, 4]);
         C(A[0], A[1], 4, red); C(B[0], B[1], 4, red);
-        T('A', A[0] + 4, A[1] - 14, 13, red); T('B', B[0] + 6, B[1] - 13, 13, red);
+        T('A', A[0] + 16 * n[0], A[1] + 16 * n[1], 13, red); T('B', B[0] + 16 * n[0], B[1] + 16 * n[1], 13, red);
         T('P', Pc[0], Pc[1], 15, accent); T('Q', Qc[0], Qc[1], 14, green);
-        T('ℓ', 52, 48, 15);
-        T('半径4cm', Pc[0] - 30, Pc[1] - 30, 11, sub);
-        T('半径2cm', Qc[0] + 16, Qc[1] - 8, 11, sub);
-        T('PQ = 5cm', 229, 138, 12, red);
+        T('ℓ', 40, 24, 15);
+        T('半径4cm', 108, 120, 11, sub);
+        T('半径2cm', 288, 164, 11, sub);
+        T('PQ = 5cm', 178, 172, 12, red);
         note('円P・円Qは直線ℓにそれぞれ点A・Bで接している');
         return true;
       }
@@ -8104,9 +8149,10 @@ return false;
         dot(60, 42, 'A', accent); dot(260, 42, 'C', green); dot(380, 42, 'B', red);
         T('A地点', 60, 66, 11, sub); T('C地点', 260, 66, 11, sub); T('B地点', 380, 66, 11, sub);
         T('8 km', 160, 26, 11, sub); T('A〜B 全体 12 km', 330, 26, 11, sub);
-        axes(60, 96, 330, 112, 'x（分）', 'y（km）');
-        for (let v = 0; v <= 75; v += 15) { const x = 60 + v * 4.4; L(x, 208, x, 213, ink, 1.4); T(String(v), x, 222, 9, sub); }
-        [0, 4, 8, 12].forEach(v => { const y = 208 - v * 9.33; L(55, y, 60, y, ink, 1.4); T(String(v), 44, y, 9, sub); });
+        axes(60, 92, 330, 104, '', 'y（km）');
+        T('x（分）', 410, 196, 11, sub);
+        for (let v = 0; v <= 75; v += 15) { const x = 60 + v * 4.4; L(x, 196, x, 201, ink, 1.4); T(String(v), x, 210, 9, sub); }
+        [0, 4, 8, 12].forEach(v => { const y = 196 - v * 8.67; L(55, y, 60, y, ink, 1.4); T(String(v), 44, y, 9, sub); });
         note('Sさんの x と y のグラフは自分でかく（軸のみ表示）');
         return true;
       }
@@ -8115,15 +8161,20 @@ return false;
         const O = [220, 168], r = 128;
         ctx.beginPath(); ctx.arc(O[0], O[1], r, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.stroke();
         L(O[0] - r, O[1], O[0] + r, O[1], ink, 2);
-        const Cc = [O[0] + r * Math.cos(2.44), O[1] - r * Math.sin(2.44)]; // 140 deg
-        const D = [O[0] + r * Math.cos(0.96), O[1] - r * Math.sin(0.96)];  // 55 deg
+        const Cc = [O[0] + r * Math.cos(140 * Math.PI / 180), O[1] - r * Math.sin(140 * Math.PI / 180)]; // angle COA = 40 deg
+        const D = [O[0] + r * Math.cos(68 * Math.PI / 180), O[1] - r * Math.sin(68 * Math.PI / 180)];  // 68 deg gives angle DBE = 36 deg
         L(O[0], O[1], Cc[0], Cc[1], sub, 1.6); L(Cc[0], Cc[1], O[0] + r, O[1], sub, 1.6);
         L(O[0], O[1], D[0], D[1], sub, 1.6); L(D[0], D[1], O[0] + r, O[1], sub, 1.6);
-        C(O[0], O[1], 4, ink); C(Cc[0], Cc[1], 4, accent); C(D[0], D[1], 4, accent);
+        // E = intersection of CB and DO, computed
+        const Bp = [O[0] + r, O[1]];
+        const denE = (Bp[0] - Cc[0]) * (O[1] - D[1]) - (Bp[1] - Cc[1]) * (O[0] - D[0]);
+        const tE = ((D[0] - Cc[0]) * (O[1] - D[1]) - (D[1] - Cc[1]) * (O[0] - D[0])) / denE;
+        const E = [Cc[0] + tE * (Bp[0] - Cc[0]), Cc[1] + tE * (Bp[1] - Cc[1])];
+        C(O[0], O[1], 4, ink); C(Cc[0], Cc[1], 4, accent); C(D[0], D[1], 4, accent); C(E[0], E[1], 3.5, green);
         T('A', O[0] - r - 4, O[1] + 16, 14); T('B', O[0] + r + 4, O[1] + 16, 14); T('O', O[0], O[1] + 16, 13, sub);
         T('C', Cc[0] - 13, Cc[1] - 6, 14, accent); T('D', D[0] + 8, D[1] - 13, 14, accent);
-        T('E', 258, 122, 12, green);
-        T('40°', 152, 152, 13, red); T('36°', 316, 148, 13, red);
+        T('E', E[0] - 14, E[1] - 14, 12, green);
+        T('40°', 152, 152, 13, red); T('36°', 307, 136, 13, red);
         note('ABを直径とする半円O、∠COA＝40°、∠DBE＝36°');
         return true;
       }
@@ -8161,30 +8212,33 @@ return false;
         bg();
         const O = [220, 122], r = 86;
         C(O[0], O[1], r, null);
-        const A = [220, 36], B = [154, 178], Cc = [286, 178];
+        // Canvas angles: B at 167 deg, C at 13 deg gives angle BOC = 154 deg;
+        // A at -75 deg then gives angle ABO = 31 deg exactly (both verified numerically).
+        const onC = deg => [O[0] + r * Math.cos(deg * Math.PI / 180), O[1] + r * Math.sin(deg * Math.PI / 180)];
+        const A = onC(-75), B = onC(167), Cc = onC(13);
         P([A, B, Cc], ink, 1.8, true);
         L(O[0], O[1], A[0], A[1], sub, 1.5); L(O[0], O[1], B[0], B[1], sub, 1.5); L(O[0], O[1], Cc[0], Cc[1], sub, 1.5);
         C(O[0], O[1], 4, ink);
-        T('A', 220, 22, 14, accent); T('B', 140, 190, 14, accent); T('C', 300, 190, 14, accent); T('O', 206, 112, 13, sub);
-        T('31°', 182, 152, 12, red); T('154°', 220, 152, 12, red);
+        T('A', 254, 28, 14, accent); T('B', 120, 152, 14, accent); T('C', 320, 152, 14, accent); T('O', 208, 110, 13, sub);
+        T('31°', 175, 120, 12, red); T('154°', 220, 156, 12, red);
         note('円Oの周上の点A、B、C、∠ABO＝31°、∠BOC＝154°');
         return true;
       }
       case 'R2B-suugaku-2-3': { // lines y=2x, y=-x/3; A(1,2) B(4,8) C(-3,1)
         bg();
         const X = v => 200 + v * 26, Y = v => 152 - v * 15;
-        axes(40, 14, 368, 196, 'x', 'y');
-        L(X(-5.4), Y(-10.8), X(5.4), Y(10.8), '#cbd5e1', 1); // extension guard (clipped visually by points below)
+        L(X(0), 22, X(0), 208, ink, 1.8); L(40, Y(0), 408, Y(0), ink, 1.8); // axes through origin O = (200, 152)
+        T('x', 418, Y(0), 11, sub); T('y', X(0) - 12, 18, 11, sub);
         P([[X(-1.2), Y(-2.4)], [X(4.6), Y(9.2)]], accent, 2.2);
         P([[X(-5.6), Y(1.87)], [X(3.4), Y(-1.13)]], green, 2.2);
         const O = [X(0), Y(0)], A = [X(1), Y(2)], B = [X(4), Y(8)], Cc = [X(-3), Y(1)];
         P([O, B, Cc], ink, 1.6, true, 'rgba(79,70,229,0.10)');
         [A, B, Cc].forEach(p => C(p[0], p[1], 4, red));
         T('A(1, 2)', A[0] + 28, A[1] + 2, 11, red);
-        T('B(4, 8)', B[0] + 26, B[1], 11, red);
+        T('B(4, 8)', B[0] + 32, B[1] + 12, 11, red);
         T('C(−3, 1)', Cc[0] - 4, Cc[1] - 15, 11, red);
         T('O', O[0] - 11, O[1] + 12, 12, sub);
-        T('y = 2x', 368, 42, 12, accent); T('y = −x/3', 92, 96, 12, green);
+        T('y = 2x', 376, 66, 12, accent); T('y = −x/3', 92, 96, 12, green);
         note('A・Bは直線 y＝2x 上、Cは直線 y＝−(1/3)x 上の点');
         return true;
       }
@@ -8202,33 +8256,47 @@ return false;
       }
       case 'R2B-suugaku-3-1': { // parallelogram ABCD, AE, DF bisector, perpendicular
         bg();
-        const A = [122, 48], B = [82, 190], Cc = [312, 190], D = [352, 48];
+        // Constructed from the stated conditions: angle FEB = 56 deg makes AE run at 56 deg
+        // below horizontal; DF perpendicular to AE and bisecting angle ADC then forces side AB
+        // to lean 22 deg from vertical (angle ADC = 68 deg, half is 34 deg). F is the foot of
+        // the perpendicular from D to AE, i.e. AE x (bisector of angle ADC).
+        const A = [130, 48], h = 140, beta = 22 * Math.PI / 180, g56 = 56 * Math.PI / 180;
+        const B = [A[0] - h * Math.tan(beta), A[1] + h], D = [360, 48];
+        const Cc = [D[0] + B[0] - A[0], B[1]];
+        const E = [A[0] + (h / Math.sin(g56)) * Math.cos(g56), B[1]];
+        const ae = [E[0] - A[0], E[1] - A[1]];
+        const tF = ((D[0] - A[0]) * ae[0] + (D[1] - A[1]) * ae[1]) / (ae[0] * ae[0] + ae[1] * ae[1]);
+        const F = [A[0] + tF * ae[0], A[1] + tF * ae[1]];
         P([A, B, Cc, D], ink, 2.2, true);
-        const E = [216, 190], F = [204, 126];
         L(A[0], A[1], E[0], E[1], accent, 1.8);
         L(D[0], D[1], F[0], F[1], green, 1.8);
         C(E[0], E[1], 4, accent); C(F[0], F[1], 4, green);
-        // right-angle mark at F
-        L(F[0] - 2, F[1] + 12, F[0] + 10, F[1] + 10, red, 1.6); L(F[0] + 10, F[1] + 10, F[0] + 12, F[1] - 2, red, 1.6);
-        T('A', 110, 40, 14); T('B', 68, 198, 14); T('C', 326, 198, 14); T('D', 366, 40, 14);
-        T('E', 216, 205, 13, accent); T('F', 190, 118, 13, green);
-        T('56°', 188, 168, 12, red);
+        // right-angle mark at F, aligned with FA and FD
+        const uFA = [-Math.cos(g56), -Math.sin(g56)], uFD = [Math.sin(g56), -Math.cos(g56)], m = 11;
+        L(F[0] + m * uFA[0], F[1] + m * uFA[1], F[0] + m * (uFA[0] + uFD[0]), F[1] + m * (uFA[1] + uFD[1]), red, 1.6);
+        L(F[0] + m * (uFA[0] + uFD[0]), F[1] + m * (uFA[1] + uFD[1]), F[0] + m * uFD[0], F[1] + m * uFD[1], red, 1.6);
+        T('A', 118, 40, 14); T('B', 60, 196, 14); T('C', 317, 196, 14); T('D', 374, 40, 14);
+        T('E', E[0], 203, 13, accent); T('F', 182, 150, 13, green);
+        T('56°', 191, 170, 12, red);
         note('平行四辺形ABCD、DFは∠ADCの二等分線で AE⊥DF、∠FEB＝56°');
         return true;
       }
       case 'R2B-suugaku-3-2-1':
       case 'R2B-suugaku-3-2-2': { // trapezoid AD//BC, E midpoint of AB, F on DC
         bg();
-        const A = [140, 52], D = [220, 52], B = [80, 196], Cc = [320, 196];
+        // True scale 36px = 1cm: AD = 72, BC = 216, height = 144, DC = 180 (proj. 108, 3-4-5).
+        const A = [120, 52], D = [192, 52], B = [84, 196], Cc = [300, 196];
         P([A, D, Cc, B], ink, 2.2, true);
-        const E = [110, 124], F = [282, 118];
+        const E = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; // midpoint of AB
+        const ft = 0.46; // F on DC (position is approximate, not the perimeter-condition point)
+        const F = [D[0] + (Cc[0] - D[0]) * ft, D[1] + (Cc[1] - D[1]) * ft];
         L(E[0], E[1], F[0], F[1], accent, 2);
         C(E[0], E[1], 4, accent); C(F[0], F[1], 4, accent);
-        L(140, 52, 140, 196, sub, 1.3, [4, 4]); // height guide
-        T('A', 128, 42, 14); T('D', 232, 42, 14); T('B', 66, 204, 14); T('C', 334, 204, 14);
-        T('E', 94, 118, 13, accent); T('F', 296, 110, 13, accent);
-        T('AD = 2 cm', 180, 34, 11, sub); T('BC = 6 cm', 200, 214, 11, sub);
-        T('高さ 4 cm', 108, 90, 10, sub); T('DC = 5 cm', 316, 96, 11, sub);
+        L(A[0], 52, A[0], 196, sub, 1.3, [4, 4]); // height guide
+        T('A', 108, 42, 14); T('D', 204, 42, 14); T('B', 70, 204, 14); T('C', 314, 204, 14);
+        T('E', 86, 118, 13, accent); T('F', F[0] + 15, F[1] - 8, 13, accent);
+        T('AD = 2 cm', 156, 34, 11, sub); T('BC = 6 cm', 192, 214, 11, sub);
+        T('高さ 4 cm', 150, 88, 10, sub); T('DC = 5 cm', 288, 80, 11, sub);
         note('台形ABCD（AD∥BC）、Eは辺ABの中点、Fは辺DC上の点 ※Fの位置は概略');
         return true;
       }
@@ -9305,16 +9373,14 @@ return false;
         const A = [105, 35], B = [105, 185], Cc = [255, 185], D = [255, 35];
         P([A, B, Cc, D], ink, 2.2, true);
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.6);           // diagonal AC
-        const E = [228, 140];                            // E on AC, closer to C (AE>EC)
-        const G = [360, 65], F = [330, 170];             // square DEFG (D->E->F->G)
+        const E = [210, 140];                            // E on diagonal AC (AE:EC = 7:3)
+        const G = [360, 80], F = [315, 185];             // exact square DEFG (D->E->F->G)
         P([D, E, F, G], accent, 2.2, true);
         L(Cc[0], Cc[1], G[0], G[1], sub, 1.6);           // segment CG (angle DCG is asked)
         C(E[0], E[1], 4, accent);
-        T('A', 91, 30, 14); T('B', 91, 192, 14); T('C', 262, 200, 14); T('D', 255, 20, 14);
-        T('E', 214, 132, 12, accent); T('F', 336, 186, 12, accent); T('G', 374, 62, 12, accent);
-        T('四角形ABCDは正方形', 130, 222, 11, sub);
-        T('DEFGも正方形', 330, 222, 11, accent);
-        note('Eは対角線AC上の点（AE＞EC）、辺EFとDCは交わる');
+        T('A', 91, 30, 14); T('B', 91, 192, 14); T('C', 248, 201, 14); T('D', 255, 20, 14);
+        T('E', 196, 132, 12, accent); T('F', 315, 201, 12, accent); T('G', 374, 76, 12, accent);
+        note('ABCD・DEFGは正方形、Eは対角線AC上の点（AE＞EC）、辺EFとDCは交わる');
         return true;
       }
       case 'H31A-suugaku-2-4-1': { // blank grid given in the exam (x: 0-100 min, y: 0-4000 yen) for X plan
@@ -9359,14 +9425,14 @@ return false;
       case 'H31A-suugaku-3-2-1':
       case 'H31A-suugaku-3-2-2': { // equiangular hexagon ABCDEF (all angles 120°), AB=AF=4, ED=3, FE=2
         bg();
-        const A = [130, 55], B = [88, 115], Cc = [130, 175], D = [310, 175], E = [352, 115], F = [310, 55];
+        const A = [130, 55], B = [70, 159], Cc = [85, 185], D = [235, 185], E = [280, 107], F = [250, 55]; // 30px/cm, all angles 120deg
         P([A, B, Cc, D, E, F], ink, 2.2, true);
-        T('A', 122, 40, 14); T('B', 70, 115, 14); T('C', 122, 192, 14);
-        T('D', 318, 192, 14); T('E', 368, 115, 14); T('F', 318, 40, 14);
-        T('AF = 4cm', 220, 40, 11, sub);
-        T('AB = 4cm', 84, 78, 11, sub);
-        T('FE = 2cm', 366, 78, 11, sub);
-        T('ED = 3cm', 366, 152, 11, sub);
+        T('A', 122, 40, 14); T('B', 54, 159, 14); T('C', 77, 201, 14);
+        T('D', 243, 201, 14); T('E', 296, 107, 14); T('F', 258, 40, 14);
+        T('AF = 4cm', 190, 40, 11, sub);
+        T('AB = 4cm', 62, 96, 11, sub);
+        T('FE = 2cm', 316, 74, 11, sub);
+        T('ED = 3cm', 316, 146, 11, sub);
         note('内角がすべて等しい六角形ABCDEF（模式図）');
         return true;
       }
@@ -9552,7 +9618,6 @@ return false;
         C(O[0], O[1], 3.5, ink);
         T('A', 306, 72, 14); T('C', 134, 72, 14); T('B', 220, 30, 14); T('O', 220, 158, 12, sub);
         T('94°', 220, 112, 13, red);
-        T('∠AOC = 94°', 220, 222, 11, sub);
         note('A、B、Cは円Oの周上の点（模式図）');
         return true;
       }
@@ -9574,7 +9639,8 @@ return false;
       }
       case 'H31B-suugaku-2-4-1': { // album printing cost: given graph part 0<=x<=30 -> y=20 (man-yen)
         bg();
-        axes(58, 24, 330, 156, '作成冊数 x（冊）', '費用 y（万円）');
+        axes(58, 24, 330, 156, '', '費用 y（万円）');
+        T('作成冊数 x（冊）', 223, 212, 11, sub);
         const X = v => 58 + v * 3.3, Y = v => 180 - v * 3.1;
         [30, 60, 100].forEach(v => { T(String(v), X(v), 194, 10, sub); L(X(v), 24, X(v), 180, '#e2e8f0', 1); });
         [10, 20, 30, 40, 50].forEach(v => { T(String(v), 40, Y(v), 10, sub); L(58, Y(v), 388, Y(v), '#e2e8f0', 1); });
@@ -9607,29 +9673,30 @@ return false;
         bg();
         const A = [220, 35], B = [110, 200], Cc = [330, 200];
         P([A, B, Cc], ink, 2.2, true);
-        const D = [138, 159], E = [302, 159];            // DE // BC (DE = 2cm vs BC = 8cm)
+        const D = [193, 76], E = [248, 76];              // DE // BC, DE:BC = 2:8 (Aから1/4の位置)
         L(D[0], D[1], E[0], E[1], accent, 2);
-        const G = [187, 159], F = [272, 113];            // bisector B -> G -> F
-        L(B[0], B[1], F[0], F[1], red, 2);
+        const G = [341, 76], F = [272, 113];             // bisector B -> F -> G; G is on line DE extended
+        L(E[0], E[1], G[0], G[1], accent, 1.8, [5, 4]);  // extension of DE to G
+        L(B[0], B[1], G[0], G[1], red, 2);
         C(D[0], D[1], 4, accent); C(E[0], E[1], 4, accent); C(G[0], G[1], 4, red); C(F[0], F[1], 4, red);
         T('A', 220, 20, 14); T('B', 96, 208, 14); T('C', 344, 208, 14);
-        T('D', 124, 152, 12, accent); T('E', 316, 152, 12, accent);
-        T('G', 187, 142, 12, red); T('F', 286, 106, 12, red);
+        T('D', 179, 70, 12, accent); T('E', 236, 92, 12, accent);
+        T('G', 341, 60, 12, red); T('F', 286, 106, 12, red);
         T('AB = 12cm', 128, 104, 11, sub);
-        T('DE = 2cm', 220, 146, 11, accent);
+        T('DE = 2cm', 220, 62, 11, accent);
         T('BC = 8cm', 220, 216, 11, sub);
-        note('AB＝ACの二等辺三角形、BFは∠ABCの二等分線（模式図）');
+        note('AB＝ACの二等辺三角形、DE//BC、Gは∠ABCの二等分線と直線DEの交点');
         return true;
       }
       case 'H31B-suugaku-3-3-1':
       case 'H31B-suugaku-3-3-2': { // equilateral triangle ABC, D on BC with BD:DC = 1:2, AB = 6cm
         bg();
-        const A = [220, 40], B = [110, 200], Cc = [330, 200];
+        const A = [220, 32], B = [123, 200], Cc = [317, 200]; // equilateral: all sides 194px
         P([A, B, Cc], ink, 2.2, true);
-        const D = [183, 200];                            // BD:DC = 1:2
+        const D = [188, 200];                            // BD:DC = 1:2
         L(A[0], A[1], D[0], D[1], red, 2.2);
         C(D[0], D[1], 4.5, red);
-        T('A', 220, 24, 14); T('B', 96, 208, 14); T('C', 344, 208, 14); T('D', 183, 184, 12, red);
+        T('A', 220, 16, 14); T('B', 109, 208, 14); T('C', 331, 208, 14); T('D', 188, 184, 12, red);
         T('AB = 6cm', 128, 112, 11, sub);
         T('BD：DC = 1：2', 262, 216, 11, sub);
         note('△ABCは正三角形、Dは辺BC上の点（模式図）');
@@ -9904,40 +9971,44 @@ return false;
         bg();
         const A = [90, 42], B = [90, 188], Cc = [350, 188], D = [350, 42];
         P([A, B, Cc, D], ink, 2.2, true);
-        const E = [195, 42], F = [350, 112], G = [248, 188];
+        const E = [135, 42], F = [350, 112], G = [194, 188]; // E,G placed so drawn angles are 18deg/26deg
         L(E[0], E[1], F[0], F[1], accent, 2.2); L(F[0], F[1], G[0], G[1], accent, 2.2);
         [E, F, G].forEach(p => C(p[0], p[1], 4, accent));
         T('A', 76, 36, 14); T('B', 76, 196, 14); T('C', 364, 196, 14); T('D', 364, 36, 14);
-        T('E', 195, 28, 13, accent); T('F', 364, 112, 13, accent); T('G', 248, 204, 13, accent);
-        T('18°', 224, 62, 12, red);   // ∠DEF at E
-        T('26°', 282, 168, 12, red);  // ∠FGC at G
+        T('E', 135, 28, 13, accent); T('F', 364, 112, 13, accent); T('G', 194, 204, 13, accent);
+        T('18°', 172, 62, 12, red);   // ∠DEF at E
+        T('26°', 232, 178, 12, red);  // ∠FGC at G
         note('長方形ABCD、E・F・Gは辺AD・DC・BC上の点');
         return true;
       }
       case 'H30A-suugaku-2-3': { // rhombus on coordinate plane, AC vertical on x=3, A(3,10), E(3,6)
         bg();
-        const X = v => 56 + v * 62, Y = v => 216 - v * 19.5;
-        for (let gx = 0; gx <= 6; gx++) L(X(gx), 22, X(gx), 216, '#e2e8f0', 0.8);
-        axes(56, 22, 372, 194, 'x', 'y');
+        const X = v => 145 + v * 18.5, Y = v => 218 - v * 18.5; // equal axis scales so AC = 2BD is visible
+        for (let gx = 0; gx <= 6; gx++) L(X(gx), 18, X(gx), 218, '#e2e8f0', 0.8);
+        for (let gy = 0; gy <= 10; gy++) L(110, Y(gy), 292, Y(gy), '#e2e8f0', 0.8);
+        L(145, 18, 145, 218, ink, 1.8); L(40, 218, 400, 218, ink, 1.8);
+        T('x', 410, 218, 11, sub); T('y', 145, 9, 11, sub);
         const A = [X(3), Y(10)], Cc = [X(3), Y(2)], B = [X(1), Y(6)], D = [X(5), Y(6)], E = [X(3), Y(6)];
         P([A, D, Cc, B], ink, 2.2, true, 'rgba(79,70,229,0.08)');
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.6); L(B[0], B[1], D[0], D[1], sub, 1.6);
-        T('A (3, 10)', A[0] + 36, A[1], 12, ink); T('C', Cc[0] + 14, Cc[1], 13);
+        T('A (3, 10)', A[0] + 42, A[1], 12, ink); T('C', Cc[0] + 14, Cc[1], 13);
         T('B', B[0] - 14, B[1], 13); T('D', D[0] + 14, D[1], 13);
-        T('E (3, 6)', E[0] + 34, E[1] - 12, 12, accent);
+        T('E (3, 6)', E[0] + 36, E[1] + 18, 12, accent);
         C(E[0], E[1], 4, accent);
-        T('O', X(0) - 10, Y(0) + 10, 11, sub);
+        T('O', X(0) - 12, Y(0) - 10, 11, sub);
         note('ひし形ABCD（AC = 2BD）、対角線の交点がE');
         return true;
       }
       case 'H30A-suugaku-2-4-1': { // given graph: shorter arc length vs time (zigzag 0-800-0-800-0)
         bg();
-        axes(56, 24, 344, 148, '時間 (分)', '短い方の弧の長さ (m)');
+        axes(56, 24, 344, 148, '', '');
+        T('短い方の弧の長さ (m)', 4, 16, 11, sub, 'left');
+        T('時間 (分)', 228, 208, 11, sub);
         const X = t => 56 + t * 14.3, Y = v => 172 - v * 0.175;
         P([[X(0), Y(0)], [X(6), Y(800)], [X(12), Y(0)], [X(18), Y(800)], [X(24), Y(0)]], red, 2.6);
         [6, 12, 18, 24].forEach(t => T(String(t), X(t), 188, 10, sub));
         T('800', 34, Y(800), 10, sub); T('0', 40, 172, 10, sub);
-        T('兄と弟が反対方向に歩くときのグラフ（問題の図）', W / 2, 12, 11, sub);
+        T('兄と弟が反対方向に歩くときのグラフ（問題の図）', 298, 12, 11, sub);
         return true;
       }
       case 'H30A-suugaku-2-4-2': { // circular path setup only (candidate graphs are the task)
@@ -9962,12 +10033,12 @@ return false;
         bg();
         const O = [220, 118], r = 84;
         C(O[0], O[1], r, '#eff6ff', ink);
-        const A = [161, 61], B = [161, 175], Cc = [279, 175], D = [279, 61], E = [220, 118];
+        const A = [161, 59], B = [147, 159], Cc = [302, 137], D = [261, 45], E = [216, 89]; // AB=AD, EB=EC, angle BEC=106deg
         P([A, B, Cc, D], accent, 2, true);
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.8); L(B[0], B[1], D[0], D[1], sub, 1.8);
-        T('A', 146, 52, 14); T('B', 146, 184, 14); T('C', 294, 184, 14); T('D', 294, 52, 14);
-        T('E', 234, 108, 12, sub); C(E[0], E[1], 3.5, ink);
-        T('106°', 220, 146, 12, red);
+        T('A', 146, 50, 14); T('B', 132, 168, 14); T('C', 318, 145, 14); T('D', 276, 36, 14);
+        T('E', 202, 78, 12, sub); C(E[0], E[1], 3.5, ink);
+        T('106°', 216, 124, 12, red);
         note('円に内接する四角形ABCD、AB = AD、EB = EC');
         return true;
       }
@@ -9977,7 +10048,7 @@ return false;
         const A = [80, 172], B = [360, 172], O = [220, 172];
         ctx.beginPath(); ctx.arc(O[0], O[1], 140, Math.PI, 0); ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.stroke();
         L(A[0], A[1], B[0], B[1], ink, 2.2);
-        const Cc = [140, 55];
+        const Cc = [181, 38]; // CA=6cm, CB=8cm at 28px/cm, on the semicircle
         const u = [(A[0] - Cc[0]) / 6, (A[1] - Cc[1]) / 6], v = [(B[0] - Cc[0]) / 8, (B[1] - Cc[1]) / 8], k = 4 / 3;
         const D = [Cc[0] + 3 * k * u[0], Cc[1] + 3 * k * u[1]];
         const E = [D[0] + 2 * k * v[0], D[1] + 2 * k * v[1]];
@@ -9986,8 +10057,8 @@ return false;
         P([Cc, D, E, F], accent, 2.2, true, 'rgba(79,70,229,0.12)');
         [Cc, D, E, F].forEach(p => C(p[0], p[1], 3.5, accent));
         T('A', 66, 178, 14); T('B', 374, 178, 14); T('O', 220, 188, 12, sub);
-        T('C', 126, 44, 14); T('D', D[0] - 14, D[1], 12, accent); T('E', E[0], E[1] + 14, 12, accent); T('F', F[0] + 14, F[1] - 6, 12, accent);
-        T('CA = 6cm', 84, 104, 11, sub); T('CB = 8cm', 300, 96, 11, sub);
+        T('C', 181, 23, 14); T('D', D[0] - 14, D[1], 12, accent); T('E', E[0], E[1] + 14, 12, accent); T('F', F[0] + 15, F[1] - 6, 12, accent);
+        T('CA = 6cm', 84, 104, 11, sub); T('CB = 8cm', 312, 92, 11, sub);
         note('ABを直径とする半円O、四角形CDEFは長方形、CD：DE = 3：2');
         return true;
       }
@@ -10311,12 +10382,13 @@ return false;
         const X = v => 215 + v * 52, Y = v => 196 - v * 27;
         for (let gx = -3; gx <= 4; gx++) L(X(gx), 16, X(gx), 224, '#e2e8f0', 0.8);
         for (let gy = 0; gy <= 7; gy++) L(24, Y(gy), 428, Y(gy), '#e2e8f0', 0.8);
-        axes(24, 16, 404, 208, 'x', 'y');
+        L(215, 16, 215, 224, ink, 1.8); L(24, 196, 428, 196, ink, 1.8); // axes through the origin (215,196)
+        T('x', 424, 210, 11, sub); T('y', 228, 16, 11, sub);
         const A = [X(0), Y(6)], B = [X(-2), Y(2)], Cc = [X(0), Y(2)], D = [X(2), Y(6)];
         P([A, B, Cc, D], ink, 2.2, true, 'rgba(79,70,229,0.08)');
         // line y = x - 1
         L(X(0), Y(-1), X(4.13), Y(3.13), red, 2);
-        T('y = x − 1', X(4.13) - 6, Y(3.13) - 14, 12, red);
+        T('y = x − 1', 392, Y(3.13) - 14, 12, red);
         const E = [X(3.2), Y(2.2)];
         L(Cc[0], Cc[1], E[0], E[1], green, 1.8, [5, 4]); L(D[0], D[1], E[0], E[1], green, 1.8, [5, 4]);
         C(E[0], E[1], 5, green); T('E', E[0] + 14, E[1], 13, green);
@@ -10329,32 +10401,32 @@ return false;
       case 'H30B-suugaku-2-4-1':
       case 'H30B-suugaku-2-4-2': { // trapezoid ABCD on gym floor, route D -> A -> B -> C
         bg();
-        const A = [158, 46], D = [322, 46], Cc = [322, 184], B = [84, 184];
+        const A = [190, 30], D = [285, 30], Cc = [285, 195], B = [95, 195]; // 9.5px/m: AD=10, AB=BC=20
         P([A, B, Cc, D], ink, 2.2, true, '#fff7ed');
         // right-angle marks at D and C
-        L(308, 46, 308, 60, ink, 1.6); L(308, 60, 322, 60, ink, 1.6);
-        L(308, 184, 308, 170, ink, 1.6); L(308, 170, 322, 170, ink, 1.6);
+        L(271, 30, 271, 44, ink, 1.6); L(271, 44, 285, 44, ink, 1.6);
+        L(271, 195, 271, 181, ink, 1.6); L(271, 181, 285, 181, ink, 1.6);
         // route arrows D -> A -> B -> C
-        arrow(300, 34, 190, 34, red, 2.6);
-        arrow(128, 84, 104, 148, red, 2.6);
-        arrow(140, 198, 280, 198, red, 2.6);
-        dot(322, 46, 'D', accent);
-        T('A', 144, 34, 14); T('B', 68, 192, 14); T('C', 338, 192, 14);
-        T('AD = 10m', 240, 58, 11, sub); T('AB = 20m', 84, 108, 11, sub); T('BC = 20m', 200, 168, 11, sub);
-        T('出発', 344, 34, 11, accent);
+        arrow(262, 17, 212, 17, red, 2.6);
+        arrow(150, 84, 122, 132, red, 2.6);
+        arrow(130, 210, 250, 210, red, 2.6);
+        dot(285, 30, 'D', accent);
+        T('A', 174, 38, 14); T('B', 79, 202, 14); T('C', 301, 202, 14);
+        T('AD = 10m', 237, 46, 11, sub); T('AB = 20m', 96, 104, 11, sub); T('BC = 20m', 190, 178, 11, sub);
+        T('出発', 314, 22, 11, accent);
         note('台形ABCD（AD // BC、AD ⊥ DC）、毎秒5mで D → A → B → C');
         return true;
       }
       case 'H30B-suugaku-3-1': { // circle, lines AD and BC extended meet at E outside (right)
         bg();
-        const O = [190, 118], r = 85;
+        const O = [165, 115], r = 78;
         C(O[0], O[1], r, '#eff6ff', ink);
-        const A = [135, 55], B = [130, 180], Cc = [239, 190], D = [274, 135], E = [393, 204];
+        const A = [124, 49], B = [124, 181], Cc = [211, 178], D = [238, 142], E = [280, 176]; // angles ACB=58deg, DEC=41deg
         L(A[0], A[1], E[0], E[1], accent, 2); L(B[0], B[1], E[0], E[1], accent, 2);
-        C(O[0], O[1], 3, sub); T('O', 178, 106, 11, sub);
-        T('A', 120, 44, 14); T('B', 112, 188, 14); T('C', 246, 206, 14); T('D', 288, 128, 14); T('E', 404, 214, 14, red);
-        T('58°', 224, 158, 12, red);  // angle ACB at C
-        T('41°', 356, 182, 12, red);  // angle DEC at E
+        C(O[0], O[1], 3, sub); T('O', 152, 103, 11, sub);
+        T('A', 110, 40, 14); T('B', 110, 190, 14); T('C', 211, 196, 14); T('D', 254, 136, 14); T('E', 296, 184, 14, red);
+        T('58°', 180, 156, 12, red);  // angle ACB at C
+        T('41°', 242, 162, 12, red);  // angle DEC at E
         note('A・B・C・Dは円Oの周上の点、Eは直線ADとBCの交点');
         return true;
       }
@@ -10832,7 +10904,7 @@ return false;
         T('(10, 800)', X(10) - 6, Y(800) - 12, 11, ink);
         T('(20, 200)', X(20) + 16, Y(200) - 12, 11, ink);
         T('(25, 0)', X(25) - 8, Y(0) - 12, 11, ink);
-        T('姉と妹の移動した道のりの差（与えられたグラフ）', W / 2, 12, 12, ink);
+        T('姉と妹の移動した道のりの差（与えられたグラフ）', 272, 12, 12, ink); // shifted right: clears y-axis label
         return true;
       }
       case 'H29A-suugaku-2-4-2': { // 妹と姉の移動条件（道の模式図＋時刻）
@@ -10853,9 +10925,9 @@ return false;
         P([A, B, Cc], ink, 2.2, true, 'rgba(79,70,229,0.10)');      // triangle ABC
         L(E[0], E[1], B[0], B[1], accent, 2);
         // F = EB ∩ AC
-        const F = [202, 155]; pt(F[0], F[1], red);
+        const F = [183.5, 136.5]; pt(F[0], F[1], red); // exact EB∩AC (EB: x+y=320)
         T('A', A[0] - 4, A[1] - 14, 14); T('B', B[0] - 14, B[1] + 8, 14); T('C', Cc[0] + 2, Cc[1] + 15, 14);
-        T('D', D[0] + 15, D[1], 14); T('E', E[0] + 2, E[1] - 14, 14); T('F', F[0] + 13, F[1] + 4, 12, red);
+        T('D', D[0] + 15, D[1], 14); T('E', E[0] + 2, E[1] - 14, 14); T('F', F[0] + 16, F[1] - 2, 12, red);
         note('△ABCは正三角形、四角形ACDEは正方形（辺ACを1辺とする）');
         return true;
       }
@@ -10875,11 +10947,11 @@ return false;
         }
         L(O[0], O[1], Cc[0], Cc[1], sub, 1.6); L(O[0], O[1], D[0], D[1], sub, 1.6); L(O[0], O[1], E[0], E[1], sub, 1.6);
         L(Cc[0], Cc[1], D[0], D[1], ink, 1.8); L(E[0], E[1], D[0], D[1], accent, 2); L(Cc[0], Cc[1], E[0], E[1], ink, 1.8);
-        const F = [196, 128]; pt(F[0], F[1], red);
+        const F = [208.7, 154]; pt(F[0], F[1], red); // exact CO∩ED
         [A, B, E, Cc, D].forEach(p => pt(p[0], p[1]));
         T('A', A[0] - 13, A[1] + 4, 14); T('B', B[0] + 13, B[1] + 4, 14);
         T('E', E[0] - 13, E[1] - 6, 13); T('C', Cc[0] - 6, Cc[1] - 15, 13); T('D', D[0] + 10, D[1] - 12, 13);
-        T('O', O[0], O[1] + 15, 13); T('F', F[0] - 13, F[1], 11, red);
+        T('O', O[0], O[1] + 15, 13); T('F', 224, 142, 11, red); // clear of ED and CO
         T('90°', 252, 168, 12, red); T('45°', 168, 128, 11, red);
         note('AB=6cmの半円O、∠COD=90°、∠COE=45°' + (qId.endsWith('2') ? '（色つき部分の面積）' : '（FはCOとEDの交点）'));
         return true;
@@ -10887,16 +10959,17 @@ return false;
       case 'H29A-suugaku-3-3-1':
       case 'H29A-suugaku-3-3-2': { // 台形ABCD (AD//BC, ∠B=90°, AB=AD=6, BC=8)
         bg();
-        const A = [96, 66], B = [96, 192], D = [216, 66], Cc = [256, 192];
-        const E = [156, 66], F = [160, 192]; // E: ADの中点, F: BF:FC=2:3
+        const A = [96, 72], B = [96, 192], D = [216, 72], Cc = [256, 192]; // AB=AD=120px(6cm), BC=160px(8cm): uniform 20px/cm
+        const E = [156, 72], F = [160, 192]; // E: ADの中点, F: BF:FC=2:3
         P([A, B, Cc, D], ink, 2.2, true, 'rgba(79,70,229,0.06)');
         L(B[0], B[1] - 14, B[0] + 14, B[1] - 14, red, 1.8); L(B[0] + 14, B[1] - 14, B[0] + 14, B[1], red, 1.8); // right angle at B
         L(D[0], D[1], F[0], F[1], sub, 1.8); L(E[0], E[1], Cc[0], Cc[1], sub, 1.8);
-        const G = [190, 112]; L(B[0], B[1], 220, 90, accent, 2); // line BG to H on DC
-        const Hp = [220, 90]; pt(G[0], G[1], red); pt(Hp[0], Hp[1], red); pt(E[0], E[1]); pt(F[0], F[1]);
+        const G = [194.5, 118.2]; // exact DF∩EC
+        const Hp = [224, 96]; // exact BG∩DC (on side DC)
+        L(B[0], B[1], Hp[0], Hp[1], accent, 2); // line BG to H on DC pt(G[0], G[1], red); pt(Hp[0], Hp[1], red); pt(E[0], E[1]); pt(F[0], F[1]);
         T('A', A[0] - 13, A[1] - 4, 14); T('B', B[0] - 13, B[1] + 6, 14); T('C', Cc[0] + 14, Cc[1] + 6, 14); T('D', D[0] + 4, D[1] - 14, 14);
-        T('E', E[0], E[1] - 13, 12); T('F', F[0], F[1] + 14, 12); T('G', G[0] + 13, G[1] - 2, 12, red); T('H', Hp[0] + 13, Hp[1] - 4, 12, red);
-        T('AB=6cm', 52, 129, 11, sub); T('AD=6cm', 156, 48, 11, sub); T('BC=8cm', 300, 129, 11, sub);
+        T('E', E[0], E[1] - 13, 12); T('F', F[0], F[1] + 14, 12); T('G', 210, 124, 12, red); T('H', Hp[0] + 13, Hp[1] - 4, 12, red);
+        T('AB=6cm', 52, 132, 11, sub); T('AD=6cm', 120, 50, 11, sub); T('BC=8cm', 300, 132, 11, sub); // AD label clear of E label
         T('BF：FC=2：3', 176, 216, 11, sub);
         note('台形ABCD（AD//BC、∠ABC=90°）、EはADの中点');
         return true;
@@ -11168,13 +11241,13 @@ return false;
       case 'H29B-suugaku-2-2-1':
       case 'H29B-suugaku-2-2-2': { // 正三角形ABC（左・大）とADE（右・小）が点Aを共有
         bg();
-        const A = [216, 108], B = [104, 48], Cc = [118, 182], D = [298, 178], E = [332, 82];
+        const A = [216, 108], B = [104, 48], Cc = [108, 175], D = [298, 178], E = [317.6, 72]; // C/E by 60° rotation of AB/AD about A: both triangles exactly equilateral
         P([A, B, Cc], ink, 2.2, true, 'rgba(79,70,229,0.10)');
         P([A, D, E], ink, 2.2, true, 'rgba(5,150,105,0.10)');
         L(B[0], B[1], D[0], D[1], sub, 1.6); L(Cc[0], Cc[1], E[0], E[1], sub, 1.6);
         T('A', A[0] - 2, A[1] - 16, 14); T('B', B[0] - 14, B[1] - 4, 14); T('C', Cc[0] - 6, Cc[1] + 15, 14);
         T('D', D[0] + 2, D[1] + 15, 14); T('E', E[0] + 14, E[1], 14);
-        T('△ABC', 128, 112, 12, accent); T('△ADE', 292, 118, 12, green);
+        T('△ABC', 128, 112, 12, accent); T('△ADE', 278, 118, 12, green);
         note('△ABCと△ADEはどちらも正三角形（BDとCEを結ぶ）');
         return true;
       }
@@ -11201,7 +11274,7 @@ return false;
         bg();
         const O = [220, 118], r = 84;
         C(O[0], O[1], r, null, ink);
-        const A = [136, 118], Cc = [304, 118], D = [184, 42], B = [290, 169];
+        const A = [136, 118], Cc = [304, 118], D = [184, 42], B = [280.4, 176.4]; // B on circle (central ∠AOB=136° ⇒ inscribed ∠ADB=68°)
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.6);
         L(A[0], A[1], D[0], D[1], ink, 2); L(D[0], D[1], B[0], B[1], ink, 2);
         L(A[0], A[1], B[0], B[1], ink, 2); L(B[0], B[1], Cc[0], Cc[1], ink, 2);
@@ -11245,7 +11318,7 @@ return false;
         const E = [268, 103], F = [250, 78]; // on OC
         pt(F[0], F[1], red); pt(E[0], E[1], red);
         T('O', O[0], O[1] - 14, 14);
-        T('A', A[0] - 14, A[1], 14); T('B', B[0] - 4, B[1] + 15, 14); T('C', Cc[0] + 14, Cc[1], 14); T('D', D[0] + 14, D[1] - 4, 14);
+        T('A', A[0] - 14, A[1], 14); T('B', B[0] - 18, B[1] + 2, 14); // left of B: clear of bottom note T('C', Cc[0] + 14, Cc[1], 14); T('D', D[0] + 14, D[1] - 4, 14);
         T('F', F[0] - 14, F[1] - 2, 12, red); T('E', E[0] + 14, E[1] + 2, 12, red);
         T('すべての辺の長さ 6 cm', 336, 40, 11, sub);
         T('E：OCの中点', 336, 60, 11, sub);
@@ -11602,20 +11675,20 @@ return false;
       case 'H28A-suugaku-2-3-2':
       case 'H28A-suugaku-2-3-3': { // right isosceles triangle, AD//BC, BD bisector, AH perpendicular
         bg();
-        const A = [140, 48], B = [76, 198], Cc = [332, 198], Hh = [140, 198], D = [322, 48];
-        const E = [220, 111], F = [140, 161];
+        const A = [150, 55], B = [30, 175], Cc = [270, 175], Hh = [150, 175], D = [320, 55];
+        const E = [200, 105], F = [150, 125]; // E = DB x AC, F = DB x AH
         P([A, B, Cc], ink, 2.2, true);
         L(A[0], A[1], D[0], D[1], accent, 2);            // AD // BC
         L(B[0], B[1], D[0], D[1], red, 2);               // DB
         L(A[0], A[1], Hh[0], Hh[1], green, 1.8);         // AH
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.4);           // AC
         // right-angle marks at A and H
-        P([[140, 66], [158, 66], [158, 84]], sub, 1.4);
-        P([[140, 182], [156, 182], [156, 198]], green, 1.4);
+        P([[137, 68], [150, 81], [163, 68]], sub, 1.4); // right-angle mark along AB / AC
+        P([[150, 159], [166, 159], [166, 175]], green, 1.4);
         [E, F].forEach(p => C(p[0], p[1], 4, ink));
-        T('A', 128, 38, 14); T('B', 62, 206, 14); T('C', 346, 206, 14);
-        T('D', 334, 38, 14); T('H', 140, 214, 12, green);
-        T('E', 234, 104, 12); T('F', 152, 158, 12);
+        T('A', 150, 40, 14); T('B', 18, 186, 14); T('C', 284, 186, 14);
+        T('D', 334, 42, 14); T('H', 150, 191, 12, green);
+        T('E', 216, 88, 12); T('F', 136, 118, 12);
         note('△ABC：∠BAC＝90°の直角二等辺三角形、AD//BC、BDは∠ABCの二等分線、AH⊥BC');
         return true;
       }
@@ -11637,11 +11710,11 @@ return false;
       }
       case 'H28A-suugaku-3-3-1': { // rhombus + blank graph paper (x:0-12, y:0-6)
         bg();
-        const A = [26, 52], D = [138, 52], B = [52, 128], Cc = [164, 128];
+        const A = [26, 52], D = [116, 52], B = [71, 130], Cc = [161, 130]; // all sides 90px
         P([A, D, Cc, B], ink, 2.2, true);
         C(94, 52, 5, red); T('P', 94, 38, 12, red);
         C(108, 128, 5, blue); T('Q', 108, 144, 12, blue);
-        T('A', 14, 46, 13); T('D', 150, 46, 13); T('B', 40, 136, 13); T('C', 176, 136, 13);
+        T('A', 14, 46, 13); T('D', 130, 46, 13); T('B', 57, 140, 13); T('C', 175, 140, 13);
         T('ひし形ABCD（1辺4cm）', 95, 168, 10, sub);
         T('P：Dから辺ADを毎秒1cm', 95, 184, 10, sub);
         T('Q：Bから辺BCを毎秒3cm', 95, 200, 10, sub);
@@ -11657,12 +11730,12 @@ return false;
       }
       case 'H28A-suugaku-3-3-2': { // rhombus, moving points P & Q
         bg();
-        const A = [110, 55], D = [300, 55], B = [150, 175], Cc = [340, 175];
+        const A = [110, 45], D = [260, 45], B = [185, 175], Cc = [335, 175]; // all sides 150px
         P([A, D, Cc, B], ink, 2.4, true);
-        C(215, 55, 6, red); T('P', 215, 40, 13, red);
-        C(245, 175, 6, blue); T('Q', 245, 192, 13, blue);
-        T('A', 94, 48, 14); T('D', 316, 48, 14); T('B', 134, 184, 14); T('C', 356, 184, 14);
-        T('辺AD', 205, 78, 11, sub); T('辺BC', 245, 152, 11, sub);
+        C(185, 45, 6, red); T('P', 185, 30, 13, red);
+        C(260, 175, 6, blue); T('Q', 260, 192, 13, blue);
+        T('A', 94, 38, 14); T('D', 276, 38, 14); T('B', 169, 184, 14); T('C', 351, 184, 14);
+        T('辺AD', 185, 68, 11, sub); T('辺BC', 260, 152, 11, sub);
         note('ひし形ABCD（1辺4cm）：PはDから辺ADを毎秒1cm、QはBから辺BCを毎秒3cmで往復');
         return true;
       }
@@ -11670,32 +11743,32 @@ return false;
         bg();
         const O = [220, 118], r = 88;
         C(O[0], O[1], r, '#eff6ff', ink);
-        const A = [235, 33], B = [132, 118], Cc = [152, 177], D = [308, 118];
+        const A = [193, 34], B = [132, 118], Cc = [159, 181], D = [308, 118];
         L(B[0], B[1], D[0], D[1], ink, 2);
         L(A[0], A[1], O[0], O[1], accent, 2);
         L(A[0], A[1], Cc[0], Cc[1], accent, 2);
         L(B[0], B[1], Cc[0], Cc[1], accent, 2);
         C(O[0], O[1], 4, ink);
-        T('A', 235, 16, 14); T('B', 118, 118, 14); T('C', 140, 194, 14); T('D', 322, 118, 14); T('O', 220, 136, 12, sub);
-        T('31°', 224, 62, 12, red);
-        T('67°', 156, 138, 12, red);
+        T('A', 193, 17, 14); T('B', 118, 118, 14); T('C', 144, 194, 14); T('D', 322, 118, 14); T('O', 220, 136, 12, sub);
+        T('31°', 191, 70, 12, red);
+        T('67°', 158, 140, 12, red);
         note('BDは円Oの直径、∠CAO＝31°、∠CBO＝67°');
         return true;
       }
       case 'H28A-suugaku-4-2-1':
       case 'H28A-suugaku-4-2-2': { // right triangle, reflection of A across DB -> E below BC
         bg();
-        const A = [90, 32], B = [90, 182], Cc = [372, 182], D = [185, 83], E = [185, 214], F = [185, 182];
-        const G = [141, 129], Hh = [169, 182];
+        const A = [70, 74], B = [70, 170], Cc = [341.5, 170], D = [160.5, 106], E = [160.5, 202], F = [160.5, 170];
+        const G = [115.3, 138], Hh = [137.9, 170]; // G = AE x DB, H = AE x BC
         P([A, B, Cc], ink, 2.2, true);
         L(B[0], B[1], D[0], D[1], accent, 2);       // DB (fold axis)
         L(D[0], D[1], E[0], E[1], red, 2);          // DE (crosses BC at F)
         L(A[0], A[1], E[0], E[1], green, 1.8);      // AE
-        L(90, 166, 106, 166, sub, 1.4); L(106, 166, 106, 182, sub, 1.4); // right-angle mark at B
+        L(70, 154, 86, 154, sub, 1.4); L(86, 154, 86, 170, sub, 1.4); // right-angle mark at B
         [D, E, F, G, Hh].forEach(p => C(p[0], p[1], 3.6, ink));
-        T('A', 76, 26, 14); T('B', 74, 190, 14); T('C', 386, 190, 14);
-        T('D', 198, 76, 13); T('E', 198, 218, 13); T('F', 198, 172, 12);
-        T('G', 128, 122, 12); T('H', 169, 168, 12);
+        T('A', 56, 68, 14); T('B', 56, 178, 14); T('C', 356, 178, 14);
+        T('D', 175, 99, 13); T('E', 175, 208, 13); T('F', 175, 162, 12);
+        T('G', 101, 131, 12); T('H', 138, 156, 12);
         note('∠ABC＝90°、DはAC上の点でAB＝AD、EはAを直線DBで折り返した点、AB＝2cm、AC＝6cm');
         return true;
       }
@@ -11703,7 +11776,7 @@ return false;
       case 'H28A-suugaku-4-3-2': { // triangular prism ABC / DEF, G midpoint of BC, H = GD ∩ plane AEF
         bg();
         const A = [120, 42], B = [68, 148], Cc = [192, 148], D = [288, 78], E = [236, 184], F = [360, 184];
-        const G = [130, 148], Hh = [224, 105];
+        const G = [130, 148], Hh = [209, 113]; // H = GD x plane AEF = midpoint of GD
         // back triangle & lateral edges
         P([D, E, F], sub, 1.8, true);
         L(A[0], A[1], D[0], D[1], sub, 1.8); L(B[0], B[1], E[0], E[1], sub, 1.8); L(Cc[0], Cc[1], F[0], F[1], sub, 1.8);
@@ -11716,7 +11789,7 @@ return false;
         C(G[0], G[1], 4.5, red); C(Hh[0], Hh[1], 4.5, red);
         T('A', 120, 26, 14); T('B', 52, 154, 14); T('C', 206, 154, 14);
         T('D', 288, 62, 14); T('E', 222, 198, 14); T('F', 374, 198, 14);
-        T('G', 130, 132, 12, red); T('H', 238, 98, 12, red);
+        T('G', 130, 132, 12, red); T('H', 198, 130, 12, red);
         note('三角柱（底面△ABC・△DEF、側面は長方形）、AB＝AC＝10cm、BC＝12cm、AD＝6cm');
         return true;
       }
@@ -12131,7 +12204,7 @@ return false;
         C(Pp[0], Pp[1], 5, red); C(Q[0], Q[1], 5, red);
         const Rp = [X(3.5), Y(3.5)]; C(Rp[0], Rp[1], 5, green);
         T('P (6, 1)', Pp[0] + 6, Pp[1] + 16, 12, red);
-        T('Q (1, 6)', Q[0] + 4, Q[1] - 14, 12, red);
+        T('Q (1, 6)', Q[0] + 34, Q[1] + 2, 12, red);
         T('R', Rp[0] + 14, Rp[1] + 4, 12, green);
         note('直線 y＝(b/a)x と線分QPの交点がR（直線の傾きは a、b で変わる）');
         return true;
@@ -12168,50 +12241,51 @@ return false;
         T('祖母の家 1500m', X(25) - 6, Y(1500) - 12, 10, blue, 'right');
         [0, 5, 10, 15, 20, 25].forEach(v => T(String(v), X(v), 210, 10, sub));
         [500, 1000, 1500].forEach(v => T(String(v), 44, Y(v), 9, sub));
-        T('弟：自宅→（毎時5km）→公園で休憩→（毎時4km）→祖母の家、25分後に到着', W / 2, 14, 10, sub);
+        T('弟：自宅→（毎時5km）→公園で休憩→（毎時4km）→祖母の家、25分後に到着', 254, 14, 10, sub);
         note('兄は2分後に自宅を出発し、公園で弟に届けてすぐ戻る（グラフは自分で考える）');
         return true;
       }
       case 'H28B-suugaku-3-1': { // triangle ABC, D = intersection of angle bisectors, angle A = 74°
         bg();
-        const A = [220, 36], B = [104, 196], Cc = [336, 196], D = [220, 128];
+        const A = [220, 42], B = [104, 196], Cc = [336, 196], D = [220, 138]; // angle A = 74deg, D = incenter
         P([A, B, Cc], ink, 2.4, true);
         L(B[0], B[1], D[0], D[1], accent, 2); L(Cc[0], Cc[1], D[0], D[1], accent, 2);
         C(D[0], D[1], 4.5, accent);
-        T('A', 220, 20, 14); T('B', 88, 204, 14); T('C', 352, 204, 14); T('D', 236, 120, 13, accent);
-        T('74°', 220, 62, 13, red);
+        T('A', 220, 26, 14); T('B', 88, 204, 14); T('C', 352, 204, 14); T('D', 236, 131, 13, accent);
+        T('74°', 220, 66, 13, red);
         note('Dは∠ABCの二等分線と∠ACBの二等分線の交点、∠BAC＝74°');
         return true;
       }
       case 'H28B-suugaku-3-2-1':
       case 'H28B-suugaku-3-2-2': { // rectangle A TL, B BL, C BR, D TR; E,F midpoints; FC, DE, DB
         bg();
-        const A = [108, 38], B = [108, 190], Cc = [352, 190], D = [352, 38];
-        const E = [108, 114], F = [230, 38], G = [254, 68], Hh = [270, 88];
+        const A = [108, 54], B = [108, 176], Cc = [352, 176], D = [352, 54];
+        const E = [108, 115], F = [230, 54], G = [254, 78], Hh = [271, 95]; // G = FC x DE, H = FC x DB
         P([A, B, Cc, D], ink, 2.4, true);
         L(F[0], F[1], Cc[0], Cc[1], red, 2);        // FC
         L(D[0], D[1], E[0], E[1], accent, 2);       // DE
         L(D[0], D[1], B[0], B[1], green, 1.8);      // DB
         [E, F, G, Hh].forEach(p => C(p[0], p[1], 4, ink));
-        T('A', 92, 32, 14); T('B', 92, 198, 14); T('C', 368, 198, 14); T('D', 368, 32, 14);
-        T('E', 92, 114, 12); T('F', 230, 24, 12);
-        T('G', 240, 60, 12); T('H', 284, 82, 12);
-        note('長方形ABCD、E・Fは辺AB・ADの中点、G＝FC∩DE、H＝FC∩DB、AB＝2cm、AD＝4cm');
+        T('A', 92, 48, 14); T('B', 92, 184, 14); T('C', 368, 184, 14); T('D', 368, 48, 14);
+        T('E', 92, 115, 12); T('F', 230, 40, 12);
+        T('G', 239, 90, 12); T('H', 288, 78, 12);
+        T('AB＝2cm', 58, 115, 11, sub); T('AD＝4cm', 300, 40, 11, sub);
+        note('長方形ABCD、E・Fは中点、G＝FC∩DE、H＝FC∩DB');
         return true;
       }
       case 'H28B-suugaku-3-3-1':
       case 'H28B-suugaku-3-3-2': { // right isosceles triangle, D midpoint of AC, DE perpendicular to BC (rotation axis)
         bg();
-        const A = [220, 32], B = [106, 196], Cc = [334, 196], D = [277, 114], E = [277, 196];
+        const A = [220, 82], B = [106, 196], Cc = [334, 196], D = [277, 139], E = [277, 196];
         P([A, B, Cc], ink, 2.4, true);
-        L(D[0], 52, D[0], 216, red, 1.6, [6, 4]);   // axis line (extension)
+        L(D[0], 110, D[0], 216, red, 1.6, [6, 4]);  // axis line (extension)
         L(D[0], D[1], E[0], E[1], red, 2.4);        // DE
         P([[261, 180], [261, 196], [277, 196]], red, 1.4); // right-angle mark at E
-        P([[220, 52], [240, 52], [240, 72]], sub, 1.4);   // right angle at A (schematic)
+        P([[207, 95], [220, 108], [233, 95]], sub, 1.4);  // right-angle mark along AB / AC
         C(D[0], D[1], 4.5, ink); C(E[0], E[1], 4.5, ink);
-        T('A', 220, 16, 14); T('B', 90, 204, 14); T('C', 350, 204, 14);
-        T('D', 292, 108, 13); T('E', 292, 190, 13);
-        T('回転の軸（直線DE）', 330, 60, 11, red);
+        T('A', 220, 66, 14); T('B', 90, 204, 14); T('C', 350, 204, 14);
+        T('D', 292, 133, 13); T('E', 292, 190, 13);
+        T('回転の軸（直線DE）', 335, 118, 11, red);
         note('AB＝AC、∠A＝90°の直角二等辺三角形、Dは辺ACの中点、∠DEB＝90°、BC＝4cm');
         return true;
       }
@@ -12840,12 +12914,12 @@ return false;
       case 'H27B-suugaku-3-1': { // points A,B,C,D on circle, AB//DC, BC=DC, angle BAC=42
         bg();
         C(220, 118, 88, null, ink);
-        const A = [152, 52], B = [148, 178], Cc = [292, 182], D = [288, 50];
+        const A = [168, 47], B = [168, 189], Cc = [285, 177], D = [285, 59];
         P([A, B, Cc, D], ink, 2, true);
         L(A[0], A[1], Cc[0], Cc[1], sub, 1.6); L(B[0], B[1], D[0], D[1], sub, 1.6);
-        L(206, 174, 214, 162, red, 2.4); L(250, 66, 258, 54, red, 2.4); // equal-length ticks on BC and DC
-        T('A', 138, 40, 14); T('B', 132, 190, 14); T('C', 306, 194, 14); T('D', 302, 38, 14);
-        T('42°', 176, 66, 12, red);
+        L(226, 176, 227, 190, red, 2.4); L(278, 118, 292, 118, red, 2.4); // equal-length ticks crossing BC and DC at their midpoints
+        T('A', 154, 38, 14); T('B', 154, 200, 14); T('C', 300, 186, 14); T('D', 300, 50, 14);
+        T('42°', 190, 84, 12, red);
         T('AB//DC', 372, 92, 12, sub); T('BC=DC', 372, 114, 12, sub);
         note('円周上の4点と対角線（模式図）');
         return true;
@@ -12859,8 +12933,8 @@ return false;
         L(Cc[0], Cc[1], A[0], A[1], sub, 1.6);                 // CA
         L(D[0], D[1], B[0], B[1], sub, 1.6);                   // DB
         L(O[0], O[1], B[0], B[1], sub, 1.2, [4, 3]);           // BO
-        C(232, 146, 3.5, red, null); T('F', 244, 140, 12, red);   // F = CA x BO
-        C(228, 104, 3.5, red, null); T('E', 240, 98, 12, red);    // E = CA x DB
+        C(254, 131, 3.5, red, null); T('F', 270, 136, 12, red);   // F = CA x BO
+        C(200, 77, 3.5, red, null); T('E', 216, 68, 12, red);     // E = CA x DB
         P([[A[0] - 12, A[1] - 12], [A[0], A[1] - 12], [A[0], A[1]]], sub, 1.3, false); // right angle at A
         T('O', 170, 196, 14); T('A', 318, 188, 14); T('B', 318, 84, 14); T('C', 172, 50, 14, accent); T('D', 82, 50, 14, accent);
         T('OA=4cm', 245, 200, 11, sub); T('BA=3cm', 330, 137, 11, sub);
@@ -12878,7 +12952,7 @@ return false;
         L(A[0], A[1], E[0], E[1], ink, 1.8); L(B[0], B[1], F[0], F[1], ink, 1.8);
         L(Cc[0], Cc[1], G[0], G[1], ink, 1.8); L(D[0], D[1], Hh[0], Hh[1], ink, 1.8);
         L(A[0], A[1], G[0], G[1], accent, 2.4);                // space diagonal AG
-        const I = [190, 110];
+        const I = [178, 104]; // foot of perpendicular from E to AG (t = 1/3 along AG)
         L(E[0], E[1], I[0], I[1], red, 2, [5, 3]);             // IE perpendicular to AG
         C(I[0], I[1], 4, red, null);
         T('A', 104, 66, 14); T('B', 252, 66, 14); T('C', 312, 36, 13); T('D', 164, 32, 13);
@@ -13236,22 +13310,22 @@ return false;
         const ox = 200, oy = 165, s = 30;
         L(30, oy, 415, oy, ink, 1.6); L(ox, 225, ox, 18, ink, 1.6);
         T('x', 422, oy - 8, 11, sub); T('y', ox + 10, 14, 11, sub); T('O', ox - 10, oy + 12, 11, sub);
-        // parabola (schematic a>0)
+        // parabola y = (1/3)x^2 (a = 1/3 given in 3-2-2), so C at x=2 lies on both curves
         const par = [];
-        for (let vx = -4.3; vx <= 4.3; vx += 0.2) par.push([ox + vx * s, oy - 0.28 * vx * vx * s]);
+        for (let vx = -3.8; vx <= 3.8; vx += 0.1) par.push([ox + vx * s, oy - (1 / 3) * vx * vx * s]);
         P(par, accent, 2.4);
-        T('y = ax²', 96, 34, 12, accent);
+        T('y = ax²', 62, 28, 12, accent);
         // line y = (2/3)x
         L(ox - 3.4 * s, oy + (2 / 3) * 3.4 * s, ox + 3.6 * s, oy - (2 / 3) * 3.6 * s, green, 2.2);
         T('y = (2/3)x', 330, 196, 12, green);
-        const Ax = ox - 3 * s, Ay = oy - 0.28 * 9 * s;
+        const Ax = ox - 3 * s, Ay = oy - (1 / 3) * 9 * s;
         const Bx = Ax, By = oy + 2 * s;
         const Cx = ox + 2 * s, Cy = oy - (2 / 3) * 2 * s;
         L(Ax, Ay, Bx, By, sub, 1.4, [5, 4]);
         C(Ax, Ay, 5, red); C(Bx, By, 5, red); C(Cx, Cy, 5, red); C(ox, oy, 3.5, ink);
-        T('A', Ax - 13, Ay - 4, 14, red); T('B', Bx - 13, By + 2, 14, red); T('C', Cx + 13, Cy - 6, 14, red);
+        T('A', Ax - 13, Ay - 4, 14, red); T('B', Bx - 14, By - 10, 14, red); T('C', Cx + 13, Cy - 6, 14, red);
         T('x = −3', Ax, oy + 16, 11, sub); T('x = 2', Cx, oy + 16, 11, sub);
-        note('A・Bのx座標はともに −3、Cのx座標は 2（模式図）');
+        T('A・B：x = −3、C：x = 2（模式図）', 332, H - 11, 11, sub);
         return true;
       }
       case 'H26A-suugaku-3-3-1': { // walk graph: only the given segment O->(30, 2.5) is drawn; rest is the task
@@ -13290,15 +13364,18 @@ return false;
         bg();
         const O = [220, 118], r = 86;
         C(O[0], O[1], r, '#eff6ff', ink);
-        const A = [146, 76], B = [136, 133], Cc = [276, 186], D = [303, 104];
+        // Exact construction: arcs AB = CD = 58° (math angles A141 B199 C341 D39),
+        // so AD // BC (both horizontal) and angle DEC = 58°.
+        const pt = deg => [O[0] + r * Math.cos(deg * Math.PI / 180), O[1] - r * Math.sin(deg * Math.PI / 180)];
+        const A = pt(141), B = pt(199), Cc = pt(341), D = pt(39);
         L(A[0], A[1], Cc[0], Cc[1], accent, 2.2); L(B[0], B[1], D[0], D[1], accent, 2.2);
-        const E = [224, 128];
+        const E = [220, 100.9]; // true intersection of AC and BD
         [A, B, Cc, D].forEach(p => C(p[0], p[1], 4, ink));
-        C(E[0], E[1], 4, red);
-        T('A', 132, 66, 14); T('B', 118, 136, 14); T('C', 288, 198, 14); T('D', 318, 100, 14);
-        T('E', 212, 116, 12, red); T('O', O[0] - 12, O[1] + 4, 11, sub);
-        T('58°', 258, 140, 13, red);
-        ctx.beginPath(); ctx.arc(E[0], E[1], 17, 0.25, 1.05); ctx.strokeStyle = red; ctx.lineWidth = 1.8; ctx.stroke();
+        C(E[0], E[1], 4, red); C(O[0], O[1], 3, sub);
+        T('A', 138, 52, 14); T('B', 120, 150, 14); T('C', 320, 150, 14); T('D', 302, 52, 14);
+        T('E', 220, 85, 12, red); T('O', O[0] - 14, O[1] + 12, 11, sub);
+        T('58°', 260, 101, 13, red);
+        ctx.beginPath(); ctx.arc(E[0], E[1], 17, -29 * Math.PI / 180, 29 * Math.PI / 180); ctx.strokeStyle = red; ctx.lineWidth = 1.8; ctx.stroke();
         T('AD // BC', 90, 210, 12, sub);
         note('∠DEC = 58°（Eの右下側の角）');
         return true;
@@ -13306,19 +13383,21 @@ return false;
       case 'H26A-suugaku-4-2-1':
       case 'H26A-suugaku-4-2-2': { // isosceles triangle AB=AC=9, BC=6; E midpoint of BC; D on AB with DC ⊥ AB; F = DC∩AE
         bg();
-        const A = [220, 32], B = [128, 196], Cc = [312, 196];
+        // True scale 20px/cm: AB = AC = 180px, BC = 120px, height = sqrt(72)*20px.
+        const A = [220, 26.3], B = [160, 196], Cc = [280, 196];
         P([A, B, Cc], ink, 2.4, true, 'rgba(79,70,229,0.06)');
-        const E = [220, 196], D = [172, 118], F = [220, 144];
+        // D on AB with DB = 2cm = 40px, i.e. 2/9 of the way from B to A; F = DC n AE.
+        const E = [220, 196], D = [173.3, 158.3], F = [220, 174.8];
         L(A[0], A[1], E[0], E[1], accent, 2.2);
         L(D[0], D[1], Cc[0], Cc[1], red, 2.2);
-        // right-angle mark at D (along AB and DC)
-        P([[180, 128], [188, 120], [196, 130]], green, 1.8);
+        // right-angle mark anchored at D, along DA and DC (unit vectors (1/3,-2sqrt2/3), (2sqrt2/3,1/3))
+        P([[178, 145.1], [191.2, 149.8], [186.5, 163]], green, 1.8);
         [D, F].forEach(p => C(p[0], p[1], 4, red));
         C(E[0], E[1], 4, accent);
-        T('A', 220, 18, 15); T('B', 112, 204, 15); T('C', 328, 204, 15);
-        T('D', 156, 112, 13, red); T('F', 234, 140, 13, red); T('E', 220, 212, 13, accent);
-        T('AB = AC = 9cm', 96, 96, 11, sub); T('BC = 6cm', 220, 224, 11, sub);
-        T('DC ⊥ AB', 300, 128, 11, red); T('EはBCの中点', 316, 178, 11, accent);
+        T('A', 220, 13, 15); T('B', 144, 204, 15); T('C', 296, 204, 15);
+        T('D', 156, 150, 13, red); T('F', 234, 170, 13, red); T('E', 205, 185, 13, accent);
+        T('AB = AC = 9cm', 92, 96, 11, sub); T('BC = 6cm', 220, 222, 11, sub);
+        T('DC ⊥ AB', 330, 150, 11, red); T('EはBCの中点', 340, 184, 11, accent);
         return true;
       }
       case 'H26A-suugaku-4-3-1':
@@ -13330,9 +13409,9 @@ return false;
         C(164, 156, 36, 'rgba(225,29,72,0.10)', red); // inscribed circle tangent to all 4 sides
         T('A', 114, 134, 13); T('B', 114, 198, 13); T('C', 214, 198, 13); T('D', 214, 78, 13);
         T('6cm', 100, 165, 11, sub); T('12cm', 224, 138, 11, sub);
-        T('円は台形の4辺に接する', 168, 224, 10, sub);
+        T('円は台形の4辺に接する', 164, 212, 10, sub);
         T('平面図', 330, 16, 12, accent);
-        C(330, 128, 62, 'rgba(225,29,72,0.10)', red);
+        C(330, 128, 36, 'rgba(225,29,72,0.10)', red); // same scale as front view (diameter 72px = 8cm)
         T('円', 330, 128, 13, red);
         note('立体P：円柱を斜めに切った立体（体積は円柱の半分）、中に球が入っている');
         return true;
@@ -13674,22 +13753,25 @@ return false;
         bg();
         const O = [220, 118], r = 86;
         C(O[0], O[1], r, '#eff6ff', ink);
-        const A = [200, 36], B = [139, 93], Cc = [246, 198], D = [301, 88];
+        // Exact construction: arcs BC = CD = DA = 94°, AB = 78° (math angles A100 B178 C272 D6),
+        // so angle BAC = CAD = ABD = DBC = 47° and angle DEC = 86°.
+        const pt = deg => [O[0] + r * Math.cos(deg * Math.PI / 180), O[1] - r * Math.sin(deg * Math.PI / 180)];
+        const A = pt(100), B = pt(178), Cc = pt(272), D = pt(6);
         L(A[0], A[1], Cc[0], Cc[1], accent, 2.2); L(B[0], B[1], D[0], D[1], accent, 2.2);
-        const E = [217, 92];
+        const E = [213.4, 112.2]; // true intersection of AC and BD
         [A, B, Cc, D].forEach(p => C(p[0], p[1], 4, ink));
-        C(E[0], E[1], 4, red);
-        T('A', 196, 22, 14); T('B', 122, 88, 14); T('C', 252, 212, 14); T('D', 318, 84, 14);
-        T('E', 230, 82, 12, red); T('O', O[0] - 13, O[1] + 14, 11, sub);
-        // equal-angle marks at A (dots on BAC and CAD)
-        C(206, 56, 3.2, green); C(222, 62, 3.2, green);
-        T('●：∠BAC = ∠CAD', 96, 168, 10, green);
-        // equal-angle arc marks at B (on ABD and DBC)
-        ctx.beginPath(); ctx.arc(B[0], B[1], 20, -0.25, 0.45); ctx.strokeStyle = green; ctx.lineWidth = 1.8; ctx.stroke();
-        ctx.beginPath(); ctx.arc(B[0], B[1], 27, 0.35, 0.95); ctx.strokeStyle = green; ctx.lineWidth = 1.8; ctx.stroke();
-        T('弧の印：∠ABD = ∠DBC', 96, 188, 10, green);
-        T('86°', 252, 108, 13, red);
-        ctx.beginPath(); ctx.arc(E[0], E[1], 18, 0.15, 1.15); ctx.strokeStyle = red; ctx.lineWidth = 1.8; ctx.stroke();
+        C(E[0], E[1], 4, red); C(O[0], O[1], 3, sub);
+        T('A', 200, 18, 14); T('B', 116, 110, 14); T('C', 241, 208, 14); T('D', 322, 104, 14);
+        T('E', 198, 100, 12, red); T('O', O[0] - 14, O[1] + 16, 11, sub);
+        // equal-angle marks at A: dots at equal radius (26px) on the bisectors of BAC and CAD
+        C(197.3, 58.1, 3.2, green); C(217.9, 55.9, 3.2, green);
+        T('●：∠BAC = ∠CAD', 90, 168, 10, green);
+        // equal-angle arc marks at B, equal radius 22px: ABD spans -49°..-2°, DBC spans -2°..45°
+        ctx.beginPath(); ctx.arc(B[0], B[1], 22, -49 * Math.PI / 180, -2 * Math.PI / 180); ctx.strokeStyle = green; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.beginPath(); ctx.arc(B[0], B[1], 22, -2 * Math.PI / 180, 45 * Math.PI / 180); ctx.strokeStyle = green; ctx.lineWidth = 1.8; ctx.stroke();
+        T('弧の印：∠ABD = ∠DBC', 90, 188, 10, green);
+        T('86°', 252, 140, 13, red);
+        ctx.beginPath(); ctx.arc(E[0], E[1], 18, -2 * Math.PI / 180, 84 * Math.PI / 180); ctx.strokeStyle = red; ctx.lineWidth = 1.8; ctx.stroke();
         note('線分ACは ∠BAD の二等分線、∠DEC = 86°');
         return true;
       }
