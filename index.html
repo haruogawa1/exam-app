@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.12 資料・表の図表化</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.13 心臓図・選択肢修正</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -5711,21 +5711,22 @@ return false;
 
       // ================= R4A 理科 =================
       case 'R4A-rika-1-1-1':
-      case 'R4A-rika-1-1-2': { // heart schematic: a left vessel side, b left-lower room, c right-upper, d right-lower
+      case 'R4A-rika-1-1-2': { // heart schematic per original: a upper-left room, b lower-left, c upper-right, d lower-right; vessels cross at top
         bg();
-        shape([[150, 45], [290, 45], [290, 120], [220, 195], [150, 120]], '#fff1f2');
-        poly([[220, 45], [220, 195]], sub, 1.5); poly([[150, 118], [290, 118]], sub, 1.5);
-        poly([[185, 45], [185, 18]], ink, 5); poly([[255, 45], [255, 22]], ink, 4);
-        // original arrows: upper-left to whole body, upper-right to lungs
-        poly([[158, 42], [122, 26]], '#e11d48', 2.2);
-        poly([[122, 26], [134, 25]], '#e11d48', 2.2); poly([[122, 26], [128, 36]], '#e11d48', 2.2);
-        txt(88, 18, '血液が全身へ', 11, '#e11d48');
-        poly([[282, 42], [318, 26]], '#0284c7', 2.2);
-        poly([[318, 26], [306, 25]], '#0284c7', 2.2); poly([[318, 26], [312, 36]], '#0284c7', 2.2);
-        txt(352, 18, '血液が肺へ', 11, '#0284c7');
-        dot(172, 30, 'a', sub); dot(182, 152, 'b'); dot(258, 82, 'c'); dot(258, 152, 'd');
+        shape([[150, 55], [290, 55], [290, 125], [220, 198], [150, 125]], '#fff1f2');
+        poly([[220, 55], [220, 198]], sub, 1.5); poly([[150, 122], [290, 122]], sub, 1.5);
+        // aorta from d (lower-right) arches to upper-left; pulmonary artery from b (lower-left) crosses to upper-right
+        poly([[248, 122], [248, 68], [214, 42], [158, 34]], '#e11d48', 5);
+        poly([[192, 122], [206, 72], [258, 46], [314, 34]], '#0284c7', 4);
+        poly([[158, 34], [128, 24]], '#e11d48', 2.2);
+        poly([[128, 24], [140, 23]], '#e11d48', 2.2); poly([[128, 24], [134, 34]], '#e11d48', 2.2);
+        txt(88, 16, '血液が全身へ', 11, '#e11d48');
+        poly([[314, 34], [322, 24]], '#0284c7', 2.2);
+        poly([[322, 24], [310, 24]], '#0284c7', 2.2); poly([[322, 24], [318, 34]], '#0284c7', 2.2);
+        txt(356, 16, '血液が肺へ', 11, '#0284c7');
+        dot(183, 90, 'a'); dot(183, 154, 'b'); dot(258, 90, 'c'); dot(258, 154, 'd');
         txt(220, 222, 'ヒトの心臓（模式図）', 12, accent);
-        note('a：左側の血管／b：左下の部屋／c：右上の部屋／d：右下の部屋');
+        note('a：左上の部屋／b：左下の部屋／c：右上の部屋／d：右下の部屋');
         return true;
       }
       case 'R4A-rika-1-2': { // air masses X (NW, continent) and Y (SE, Pacific)
