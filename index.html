@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.36 H26表・図修正</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.37 修正リスト対応</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -145,9 +145,9 @@
       <button type="button" onclick="toggleBoard()" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-700 text-white text-xs font-bold">閉じる</button>
     </div>
     <div id="board-wrap" class="relative flex-1 overflow-hidden">
-      <canvas id="board-canvas" class="absolute inset-0 w-full h-full block" style="touch-action:none; background-color:#ffffff; background-image:linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px); background-size:28px 28px;"></canvas>
+      <canvas id="board-canvas" class="absolute inset-0 w-full h-full block" style="touch-action:none; background-color:#f1f5f9;"></canvas>
     </div>
-    <p class="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">指・ペン・マウスで自由に書けます。2本指のピンチで拡大・縮小、拡大中は2本指でドラッグして移動できます。メモはこの画面を開いている間だけ保持されます。</p>
+    <p class="px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">指・ペン・マウスで自由に書けます。白い枠が100%の範囲で、その外側（グレーの部分）にも書けます。縮小すると全体が見え、2本指のピンチで拡大・縮小と移動ができます。メモはこの画面を開いている間だけ保持されます。</p>
   </div>
 
   <!-- Confirmation Modal -->
@@ -302,6 +302,7 @@
 
           <div id="q-input-area" class="hidden space-y-3">
             <label for="q-text-answer" class="block text-xs font-bold text-slate-500 uppercase">解答を入力してください</label>
+            <div id="q-multi-fields" class="hidden space-y-2"></div>
             <div class="flex flex-col sm:flex-row gap-2.5">
               <input type="text" id="q-text-answer" placeholder="ここに答えを入力..." onkeydown="if(event.key==='Enter') submitTextAnswer()" oninput="updateMathPreview()" class="flex-1 border-2 border-slate-200 rounded-xl px-4 py-3 text-base font-semibold focus:outline-none focus:border-indigo-500 transition" />
               <button id="btn-submit-text" onclick="submitTextAnswer()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm sm:text-base shadow-xs transition">
@@ -417,7 +418,7 @@
           <p class="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
             スプレッドシートのURLを貼るだけで読み込みます。シートを更新すれば、「今すぐ同期」またはアプリ起動時の自動同期で反映されます。<br>
             <strong class="text-slate-700">事前準備：</strong>シート側で「共有 → リンクを知っている全員が閲覧可」にしてください。列はCSVと同じ
-            <code class="bg-slate-100 px-1 py-0.5 rounded">id, year, subject, unit, question, option1〜option8, answer, explanation, image</code> を1行目に置いてください。
+            <code class="bg-slate-100 px-1 py-0.5 rounded">id, year, subject, unit, question, option1〜option16, answer, explanation, image</code> を1行目に置いてください。
           </p>
         </div>
         <div class="space-y-3">
@@ -1779,7 +1780,7 @@
       if (opts.length > 0) {
         optionsArea.classList.remove('hidden');
         inputArea.classList.add('hidden');
-        const labels = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク'];
+        const labels = OPTION_LABELS;
         const answerInfo = getAnswerMode(q);
         const isMultiMode = !priorRecord && (answerInfo.mode === 'multi' || answerInfo.mode === 'order');
         if (!priorRecord) currentSelection = [];
@@ -1868,6 +1869,40 @@
         }
         const textInput = document.getElementById('q-text-answer');
         const submitBtn = document.getElementById('btn-submit-text');
+        const multiBox = document.getElementById('q-multi-fields');
+        const answerFields = parseAnswerFields(q);
+        if (multiBox) {
+          multiBox.innerHTML = '';
+          if (answerFields) {
+            multiBox.classList.remove('hidden');
+            textInput.classList.add('hidden');
+            if (inputLabel) inputLabel.textContent = '解答を入力してください（' + answerFields.length + 'つの欄すべてに答えてください）';
+            answerFields.forEach((f, i) => {
+              const row = document.createElement('div');
+              row.className = 'flex items-center gap-2.5';
+              const lab = document.createElement('span');
+              lab.className = 'shrink-0 min-w-16 text-sm font-bold text-slate-600';
+              lab.textContent = f.label;
+              const inp = document.createElement('input');
+              inp.type = 'text';
+              inp.dataset.field = String(i);
+              inp.placeholder = f.label + 'の答え';
+              inp.className = 'flex-1 border-2 border-slate-200 rounded-xl px-4 py-3 text-base font-semibold focus:outline-none focus:border-indigo-500 transition';
+              inp.onkeydown = (ev) => { if (ev.key === 'Enter') submitTextAnswer(); };
+              if (priorRecord) {
+                const priorParts = String(priorRecord.userAnswer || '').split('、');
+                inp.value = (priorParts[i] || '').replace(new RegExp('^' + f.label + '\\s*'), '');
+                inp.disabled = true;
+              }
+              row.appendChild(lab);
+              row.appendChild(inp);
+              multiBox.appendChild(row);
+            });
+          } else {
+            multiBox.classList.add('hidden');
+            textInput.classList.remove('hidden');
+          }
+        }
         const mathPalette = document.getElementById('q-math-palette');
         if (mathPalette) mathPalette.classList.toggle('hidden', !(isMathQuestion(q) && !priorRecord));
         textInput.placeholder = isMathQuestion(q) ? '例：5/18、5√2、\\frac{5}{18}（ボタンでも入力できます）' : 'ここに答えを入力...';
@@ -1879,7 +1914,8 @@
           textInput.value = '';
           textInput.disabled = false;
           submitBtn.disabled = false;
-          setTimeout(() => textInput.focus(), 50);
+          const firstField = multiBox ? multiBox.querySelector('input[data-field]') : null;
+          setTimeout(() => (firstField || textInput).focus(), 50);
         }
       }
 
@@ -2013,7 +2049,8 @@
     let boardColor = '#1e293b';
     let boardEraserOn = false;
     let boardInited = false;
-    let boardView = { scale: 1, tx: 0, ty: 0 };
+    const BOARD_WORLD = 3; // 仮想ボードは100%範囲の3x3倍。中央の1x1が従来の100%範囲
+    let boardView = { scale: 1, ox: 1, oy: 1 };
     let boardPointers = new Map();
     let boardPinch = null;
 
@@ -2045,7 +2082,8 @@
       }
       const pos = (ev) => {
         const r = canvas.getBoundingClientRect();
-        return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
+        return [boardView.ox + ((ev.clientX - r.left) / r.width) / boardView.scale,
+                boardView.oy + ((ev.clientY - r.top) / r.height) / boardView.scale];
       };
       const wrapPos = (ev) => {
         const wrap = document.getElementById('board-wrap');
@@ -2061,11 +2099,12 @@
           boardRedraw();
           const pts = [...boardPointers.values()];
           const mid = wrapPos({ clientX: (pts[0].x + pts[1].x) / 2, clientY: (pts[0].y + pts[1].y) / 2 });
+          const wrapEl = document.getElementById('board-wrap');
           boardPinch = {
             dist: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
             scale: boardView.scale,
-            px: (mid[0] - boardView.tx) / boardView.scale,
-            py: (mid[1] - boardView.ty) / boardView.scale
+            px: boardView.ox + (mid[0] / wrapEl.clientWidth) / boardView.scale,
+            py: boardView.oy + (mid[1] / wrapEl.clientHeight) / boardView.scale
           };
           return;
         }
@@ -2083,9 +2122,10 @@
           const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           const mid = wrapPos({ clientX: (pts[0].x + pts[1].x) / 2, clientY: (pts[0].y + pts[1].y) / 2 });
           const s = Math.min(4, Math.max(0.25, boardPinch.scale * dist / boardPinch.dist));
+          const wrapEl = document.getElementById('board-wrap');
           boardView.scale = s;
-          boardView.tx = mid[0] - s * boardPinch.px;
-          boardView.ty = mid[1] - s * boardPinch.py;
+          boardView.ox = boardPinch.px - (mid[0] / wrapEl.clientWidth) / s;
+          boardView.oy = boardPinch.py - (mid[1] / wrapEl.clientHeight) / s;
           boardClampView();
           boardApplyView();
           return;
@@ -2104,6 +2144,19 @@
       };
       canvas.addEventListener('pointerup', finish);
       canvas.addEventListener('pointercancel', finish);
+      canvas.addEventListener('wheel', (ev) => {
+        ev.preventDefault();
+        const r = canvas.getBoundingClientRect();
+        const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+        const wx = boardView.ox + fx / boardView.scale;
+        const wy = boardView.oy + fy / boardView.scale;
+        const s = Math.min(4, Math.max(0.25, boardView.scale * (ev.deltaY < 0 ? 1.15 : 0.87)));
+        boardView.scale = s;
+        boardView.ox = wx - fx / s;
+        boardView.oy = wy - fy / s;
+        boardClampView();
+        boardApplyView();
+      }, { passive: false });
       window.addEventListener('resize', () => {
         const panel = document.getElementById('board-panel');
         if (panel && !panel.classList.contains('hidden')) boardResize();
@@ -2129,7 +2182,27 @@
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const s = boardView.scale;
+      const tileX = (1 - boardView.ox) * s * canvas.width;
+      const tileY = (1 - boardView.oy) * s * canvas.height;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(tileX, tileY, s * canvas.width, s * canvas.height);
+      ctx.strokeStyle = '#eef2f7'; ctx.lineWidth = 1;
+      const gridStep = 28 * s * canvas.width / 400;
+      if (gridStep > 6) {
+        ctx.beginPath();
+        for (let gx = tileX % gridStep; gx < canvas.width; gx += gridStep) { ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); }
+        for (let gy = tileY % gridStep; gy < canvas.height; gy += gridStep) { ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#a5b4fc'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.strokeRect(tileX, tileY, s * canvas.width, s * canvas.height);
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+      ctx.strokeRect((0 - boardView.ox) * s * canvas.width, (0 - boardView.oy) * s * canvas.height,
+                     BOARD_WORLD * s * canvas.width, BOARD_WORLD * s * canvas.height);
       for (const st of boardStrokes) drawBoardStroke(ctx, canvas, st);
       if (boardCurrent) drawBoardStroke(ctx, canvas, boardCurrent);
     }
@@ -2139,16 +2212,17 @@
       ctx.save();
       ctx.globalCompositeOperation = st.eraser ? 'destination-out' : 'source-over';
       ctx.strokeStyle = st.color;
-      ctx.lineWidth = Math.max(1, st.width * canvas.width / 400);
+      ctx.lineWidth = Math.max(1, st.width * canvas.width / 400 * boardView.scale);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
+      const toX = (p) => (p[0] - boardView.ox) * boardView.scale * canvas.width;
+      const toY = (p) => (p[1] - boardView.oy) * boardView.scale * canvas.height;
       st.points.forEach((p, i) => {
-        const x = p[0] * canvas.width, y = p[1] * canvas.height;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        if (i === 0) ctx.moveTo(toX(p), toY(p)); else ctx.lineTo(toX(p), toY(p));
       });
       if (st.points.length === 1) {
-        ctx.lineTo(st.points[0][0] * canvas.width + 0.1, st.points[0][1] * canvas.height + 0.1);
+        ctx.lineTo(toX(st.points[0]) + 0.1, toY(st.points[0]) + 0.1);
       }
       ctx.stroke();
       ctx.restore();
@@ -2197,41 +2271,34 @@
     }
 
     function boardApplyView() {
-      const canvas = document.getElementById('board-canvas');
-      if (canvas) canvas.style.transform = 'translate(' + boardView.tx + 'px, ' + boardView.ty + 'px) scale(' + boardView.scale + ')';
       const label = document.getElementById('board-zoom-label');
       if (label) label.textContent = Math.round(boardView.scale * 100) + '%';
+      boardRedraw();
     }
 
     function boardClampView() {
-      const wrap = document.getElementById('board-wrap');
-      if (!wrap) return;
-      const w = wrap.clientWidth, h = wrap.clientHeight;
       boardView.scale = Math.min(4, Math.max(0.25, boardView.scale));
-      const s = boardView.scale;
-      const loX = Math.min(0, w - s * w), hiX = Math.max(0, w - s * w);
-      const loY = Math.min(0, h - s * h), hiY = Math.max(0, h - s * h);
-      boardView.tx = Math.min(hiX, Math.max(loX, boardView.tx));
-      boardView.ty = Math.min(hiY, Math.max(loY, boardView.ty));
+      const vis = 1 / boardView.scale;
+      const lo = Math.min(0, BOARD_WORLD - vis), hi = Math.max(0, BOARD_WORLD - vis);
+      boardView.ox = Math.min(hi, Math.max(lo, boardView.ox));
+      boardView.oy = Math.min(hi, Math.max(lo, boardView.oy));
     }
 
     function boardZoomStep(dir) {
-      const wrap = document.getElementById('board-wrap');
-      if (!wrap) return;
-      const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
       const s0 = boardView.scale;
+      const cx = boardView.ox + 0.5 / s0, cy = boardView.oy + 0.5 / s0;
       const s1 = Math.min(4, Math.max(0.25, s0 * (dir > 0 ? 1.25 : 0.8)));
-      boardView.tx = cx - (s1 / s0) * (cx - boardView.tx);
-      boardView.ty = cy - (s1 / s0) * (cy - boardView.ty);
       boardView.scale = s1;
+      boardView.ox = cx - 0.5 / s1;
+      boardView.oy = cy - 0.5 / s1;
       boardClampView();
       boardApplyView();
     }
 
     function boardZoomReset() {
       boardView.scale = 1;
-      boardView.tx = 0;
-      boardView.ty = 0;
+      boardView.ox = 1;
+      boardView.oy = 1;
       boardApplyView();
     }
 
@@ -2239,7 +2306,7 @@
     // 複数選択・並べかえ問題の判定と回答処理
     // （正解が単一の選択肢と一致しない問題を、データ形式から自動判定する）
     // -------------------------------------------------------------------
-    const OPTION_LABELS = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク'];
+    const OPTION_LABELS = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク', 'ケ', 'コ', 'サ', 'シ', 'ス', 'セ', 'ソ', 'タ'];
     const OPTION_BTN_DEFAULT = 'w-full text-left p-4 rounded-xl border-2 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-start gap-3 bg-white';
     const OPTION_BTN_SELECTED = 'w-full text-left p-4 rounded-xl border-2 border-indigo-500 bg-indigo-50 text-indigo-950 flex items-start gap-3 shadow-sm';
     const OPTION_TAG_DEFAULT = 'w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5';
@@ -2397,20 +2464,70 @@
       renderCurrentQuestion();
     }
 
+    // 等価な表記の同一視: 55° = 55度 = 55、18℃ = 18°C、単位の省略（25人 に対して 25）など。
+    // 度数解答のクラス全体に効くよう、個別問題ではなく採点側で正規化する。
+    function canonicalAnswerForm(str) {
+      let s = canonicalizeMath(normalizeAnswer(str));
+      s = s.replace(/％/g, '%').replace(/\\mathrm\{([a-z])\}/g, '$1')
+           .replace(/\^\{\\circ\}/g, '^\\circ').replace(/℃/g, '^\\circc');
+      s = s.replace(/(\d)(?:度|\^\\circ)(?![a-z])/g, '$1');
+      return s;
+    }
+    function answersEquivalent(userVal, stored) {
+      const u = canonicalAnswerForm(userVal);
+      const a = canonicalAnswerForm(stored);
+      if (u === a) return true;
+      const unitRe = /^(-?[0-9]+(?:\.[0-9]+)?)(cm|mm|km|m|kg|g|人|個|本|枚|円|分後|分|秒|時間|倍|%|l|ml)$/;
+      const ma = a.match(unitRe), mu = u.match(unitRe);
+      if (ma && u === ma[1]) return true;
+      if (mu && a === mu[1]) return true;
+      return false;
+    }
+
+    // 解答欄を複数出す問題: 正解が「 ／ 」区切りの複数部分からなる記述問題。
+    // 各部分は「大人 25人」のようにラベル付きでもよい（ラベルは欄の見出しになる）。
+    function parseAnswerFields(q) {
+      const opts = (q.options || []).filter(o => o && o.trim() !== '');
+      if (opts.length > 0) return null;
+      const ans = String(q.answer || '');
+      if (!ans.includes(' ／ ')) return null;
+      const parts = ans.split(' ／ ').map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) return null;
+      return parts.map((part, i) => {
+        const m = part.match(/^([^\d\s$（]{1,6})\s+(.+)$/);
+        if (m && /[0-9$]/.test(m[2])) return { label: m[1], value: m[2] };
+        return { label: '（' + (i + 1) + '）', value: part };
+      });
+    }
+    function displayAnswerText(ans) {
+      return String(ans || '').replace(/ ／ /g, '、');
+    }
+
     function submitTextAnswer() {
       if (sessionAnswered[sessionIndex]) return;
       const inputEl = document.getElementById('q-text-answer');
       const userVal = inputEl.value.trim();
+      const q = sessionQueue[sessionIndex];
+      const fields = parseAnswerFields(q);
+      if (fields) {
+        const inputs = document.querySelectorAll('#q-multi-fields input[data-field]');
+        const vals = fields.map((f, i) => (inputs[i] ? inputs[i].value.trim() : ''));
+        if (vals.some(v => !v)) {
+          showToast('すべての解答欄に入力してください。', 'info');
+          return;
+        }
+        const ok = fields.every((f, i) =>
+          answersEquivalent(vals[i], f.value) ||
+          answersEquivalent(vals[i], f.label + ' ' + f.value));
+        recordAttempt(q, vals.map((v, i) => fields[i].label + ' ' + v).join('、'), ok);
+        renderCurrentQuestion();
+        return;
+      }
       if (!userVal) {
         showToast('解答を入力してください。', 'info');
         return;
       }
-      const q = sessionQueue[sessionIndex];
-      let isCorrect = normalizeAnswer(userVal) === normalizeAnswer(q.answer);
-      if (!isCorrect && /\\sqrt|\\frac|\\pi|√|π/.test(String(q.answer || ''))) {
-        // 数式の表記ゆれを同一視する（\frac{5}{18} と 5/18、\sqrt{2} と √2 など）
-        isCorrect = canonicalizeMath(normalizeAnswer(userVal)) === canonicalizeMath(normalizeAnswer(q.answer));
-      }
+      let isCorrect = answersEquivalent(userVal, q.answer);
       if (!isCorrect) {
         // 選択肢欄に収まらない複数選択（例: R4B 数学のように答えが「ウ，オ，キ」の符号集合）は順不同で判定
         const aSet = parseSymbolSet(q.answer);
@@ -2463,7 +2580,7 @@
         title.textContent = '不正解… 解説を確認して復習しよう！';
       }
 
-      correctDisplay.innerHTML = `正解：<span class="underline decoration-2">${formatInlineText(q.answer)}</span>`;
+      correctDisplay.innerHTML = `正解：<span class="underline decoration-2">${formatInlineText(displayAnswerText(q.answer))}</span>`;
       if (typeof renderMathInElement === 'function') {
         renderMathInElement(correctDisplay, {
           delimiters: [{ left: '$', right: '$', display: false }],
@@ -2684,7 +2801,7 @@
       const optsContainer = document.getElementById('cat-modal-options');
       const opts = (q.options || []).filter(o => o && o.trim() !== '');
       if (opts.length > 0) {
-        const labels = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク'];
+        const labels = OPTION_LABELS;
         optsContainer.innerHTML = opts.map((o, idx) =>
           `<div class="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700">
             <span class="font-bold mr-2">${labels[idx] || idx + 1}.</span>${formatInlineText(o)}
@@ -2694,7 +2811,7 @@
         optsContainer.innerHTML = '';
       }
 
-      document.getElementById('cat-modal-answer').innerHTML = formatInlineText(q.answer);
+      document.getElementById('cat-modal-answer').innerHTML = formatInlineText(displayAnswerText(q.answer));
       renderFormattedContent(document.getElementById('cat-modal-explanation'), q.explanation || '解説は登録されていません。');
 
       const modal = document.getElementById('catalog-detail-modal');
@@ -2981,7 +3098,7 @@
         const subj = idxMap.subject >= 0 ? (cols[idxMap.subject] || '').trim() : 'その他';
         if (subj === '国語' && (qText.includes('本文省略') || qText.includes('著作権の関係'))) continue;
         const options = [];
-        for (let o = 1; o <= 8; o++) {
+        for (let o = 1; o <= 16; o++) {
           const oIdx = headers.indexOf(`option${o}`);
           if (oIdx >= 0 && cols[oIdx] && cols[oIdx].trim() !== '') options.push(cols[oIdx].trim());
         }
@@ -3091,6 +3208,8 @@
         'id', 'year', 'subject', 'unit', 'question',
         'option1', 'option2', 'option3', 'option4',
         'option5', 'option6', 'option7', 'option8',
+        'option9', 'option10', 'option11', 'option12',
+        'option13', 'option14', 'option15', 'option16',
         'answer', 'explanation', 'image'
       ];
 
@@ -3109,6 +3228,8 @@
           q.id, q.year, q.subject, q.unit, q.question,
           opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || '',
           opts[4] || '', opts[5] || '', opts[6] || '', opts[7] || '',
+          opts[8] || '', opts[9] || '', opts[10] || '', opts[11] || '',
+          opts[12] || '', opts[13] || '', opts[14] || '', opts[15] || '',
           q.answer, q.explanation || '', q.image || ''
         ];
         lines.push(row.map(escapeCSVCell).join(','));
@@ -7035,7 +7156,15 @@ return false;
         C(D[0], D[1], 3.5, red); C(E[0], E[1], 3.5, red); C(F[0], F[1], 3.5, green);
         T('A', A[0] + 4, A[1] - 14, 14); T('B', B[0] - 14, B[1] + 4, 14); T('C', Cc[0] + 14, Cc[1] + 4, 14);
         T('D', D[0] - 14, D[1] - 4, 12, red); T('E', E[0], E[1] + 15, 12, red); T('F', F[0] + 14, F[1] - 6, 12, green);
-        T('47°', B[0] + 34, B[1] - 13, 12, red); T('31°', A[0] - 24, A[1] + 26, 12, red);
+        T('47°', B[0] + 34, B[1] - 13, 12, red);
+        const uAD = [(D[0] - A[0]) / Math.hypot(D[0] - A[0], D[1] - A[1]), (D[1] - A[1]) / Math.hypot(D[0] - A[0], D[1] - A[1])];
+        const uAE = [(E[0] - A[0]) / Math.hypot(E[0] - A[0], E[1] - A[1]), (E[1] - A[1]) / Math.hypot(E[0] - A[0], E[1] - A[1])];
+        const bis = [uAD[0] + uAE[0], uAD[1] + uAE[1]];
+        const bisLen = Math.hypot(bis[0], bis[1]);
+        const lab31 = [A[0] + 33 * bis[0] / bisLen, A[1] + 33 * bis[1] / bisLen];
+        ctx.save(); ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4;
+        ctx.font = 'bold 12px "Noto Sans JP", sans-serif'; ctx.strokeText('31°', lab31[0], lab31[1]); ctx.restore();
+        T('31°', lab31[0], lab31[1], 12, red);
         note('DB = DC、Eは辺BC上、FはAEとDCの交点');
         return true;
       }
@@ -7367,63 +7496,53 @@ return false;
         note('この会議の後、伊藤博文が行ったことが問われている');
         return true;
       }
-      case 'R3B-syakai-3-1-1': { // Setouchi map with meridians A-D + III band graphs x/y/z
+      case 'R3B-syakai-3-1-1': { // Setouchi map, meridians A-D; land placed by lon/lat so Awaji/Kii/Shikoku width are true
         ctx.fillStyle = '#e0f2fe'; ctx.fillRect(0, 0, W, H);
-        // Kyushu east edge
-        P([[30, 66], [66, 58], [76, 92], [58, 124], [30, 108]], amber, 1.8, true, '#fef3c7');
-        // Shikoku
-        P([[120, 116], [196, 110], [200, 130], [124, 134]], amber, 1.8, true, '#fef3c7');
-        // Honshu (Chugoku-Kinki)
-        P([[96, 84], [170, 62], [252, 58], [330, 66], [368, 84], [330, 100], [252, 94], [168, 100], [104, 102]], amber, 1.8, true, '#fef3c7');
-        T('九州', 48, 138, 10, ink); T('四国', 160, 148, 10, ink); T('本州（中国・近畿）', 250, 44, 10, ink);
-        T('瀬戸内海', 218, 108, 10, blue);
-        // meridians A-D (west to east)
-        const mer = [[92, 'A'], [168, 'B'], [252, 'C'], [330, 'D']];
-        mer.forEach(m => { L(m[0], 26, m[0], 152, red, 1.6); dot(m[0], 164, m[1], red); });
-        // III band graphs
-        function band(y, label, metal, mach, chem, food) {
-          const x0 = 66, total = 330;
-          const segs = [[metal, '#94a3b8'], [mach, '#38bdf8'], [chem, '#f59e0b'], [food, '#a3e635'], [100 - metal - mach - chem - food, '#e2e8f0']];
-          let x = x0;
-          T(label, 40, y + 8, 12, accent);
-          segs.forEach(s => { const w = total * s[0] / 100; ctx.fillStyle = s[1]; ctx.fillRect(x, y, w, 16); ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 16); x += w; });
-        }
-        band(186, 'x', 18, 35, 25, 10);
-        band(208, 'y', 8, 65, 12, 5);
-        T('III 産業別割合：左から金属・機械・化学・食料品・その他（zは問題文）', 250, 232, 9, sub);
+        const X = (lon) => 24 + (lon - 130.2) * 64;
+        const Y = (lat) => 196 - (lat - 31.7) * 46;
+        const land = (pts) => P(pts.map(p => [X(p[0]), Y(p[1])]), amber, 1.8, true, '#fef3c7');
+        // Kyushu (east side)
+        land([[130.2, 34.0], [130.95, 33.98], [131.05, 33.62], [131.62, 33.32], [131.92, 32.92], [131.72, 32.42], [131.42, 31.95], [130.2, 31.7]]);
+        // Honshu (Chugoku-Kinki, south coast west to east, then Kii peninsula)
+        land([[130.85, 34.05], [131.35, 33.98], [131.95, 34.06], [132.38, 34.2], [132.72, 34.27], [133.08, 34.37], [133.62, 34.47], [134.12, 34.57], [134.66, 34.71], [135.02, 34.69], [135.38, 34.63], [135.52, 34.82], [135.44, 34.46], [135.22, 34.12], [135.09, 33.76], [135.27, 33.46], [135.82, 33.56], [136.22, 33.92], [136.38, 34.42], [136.38, 35.75], [130.55, 35.75], [130.68, 34.72], [130.85, 34.3]]);
+        // Shikoku (west tip 132.0E to east tip 134.7E: true width)
+        land([[132.02, 33.48], [132.42, 33.86], [133.02, 33.97], [133.62, 34.12], [134.06, 34.17], [134.56, 34.22], [134.72, 33.94], [134.36, 33.6], [134.18, 33.27], [133.58, 33.42], [133.04, 32.74], [132.6, 33.02], [132.2, 33.3]]);
+        // Awaji Island
+        land([[134.72, 34.59], [134.9, 34.63], [134.99, 34.36], [134.86, 34.16], [134.7, 34.31]]);
+        T('九州', X(130.62), Y(32.6), 11, ink);
+        T('本州（中国・近畿）', X(133.1), Y(35.32), 11, ink);
+        T('四国', X(133.35), Y(33.62), 11, ink);
+        T('淡路島', X(134.84), Y(34.86), 10, ink);
+        T('紀伊半島', X(135.72), Y(34.12), 10, ink);
+        T('瀬戸内海', X(133.5), Y(34.3), 10, blue);
+        // meridians A-D at 132E, 133E, 134E, 135E (equal spacing, from the map scale)
+        [[132, 'A'], [133, 'B'], [134, 'C'], [135, 'D']].forEach(m => {
+          L(X(m[0]), 14, X(m[0]), 208, red, 1.6);
+          dot(X(m[0]), 220, m[1], red);
+        });
         return true;
       }
-      case 'R3B-syakai-3-2': { // II table (X/Y/Z shipments) + III bands x/y/z
+      case 'R3B-syakai-3-2': { // III band graphs x/y/z only (II table is shown as a table in the text)
         bg();
-        T('II 製造品出荷額等の推移（億円）', 130, 13, 11, ink);
-        const rows = [
-          ['', '1990年', '2000年', '2010年', '2017年'],
-          ['X', '515,908', '402,530', '257,710', '259,961'],
-          ['Y', '445,033', '427,472', '481,440', '577,854'],
-          ['Z', '266,875', '242,029', '292,784', '306,879']
-        ];
-        const colX = [8, 34, 92, 150, 208], colW = [26, 58, 58, 58, 58], rowH = 22;
-        rows.forEach((r, ri) => {
-          r.forEach((cell, ci) => {
-            R(colX[ci], 24 + ri * rowH, colW[ci], rowH, ri === 0 ? '#e0e7ff' : '#ffffff', ink);
-            T(cell, colX[ci] + colW[ci] / 2, 35 + ri * rowH, ci === 0 ? 12 : 9, ink);
-          });
-        });
-        T('X・Y・Zは京浜・瀬戸内・中京のいずれか', 130, 128, 10, sub);
-        T('III 産業別割合（帯グラフ）', 356, 13, 11, ink);
+        T('III 製造品出荷額等の産業別割合（帯グラフ）', W / 2, 22, 13, ink);
         function band2(y, label, metal, mach, chem, food) {
-          const x0 = 292, total = 128;
+          const x0 = 84, total = 320;
           const segs = [[metal, '#94a3b8', '金属'], [mach, '#38bdf8', '機械'], [chem, '#f59e0b', '化学'], [food, '#a3e635', '食料品'], [100 - metal - mach - chem - food, '#e2e8f0', 'その他']];
           let x = x0;
-          T(label, 278, y + 9, 12, accent);
-          segs.forEach(s => { const w = total * s[0] / 100; ctx.fillStyle = s[1]; ctx.fillRect(x, y, w, 18); ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 18); x += w; });
-          T(metal + '／' + mach + '／' + chem + '／' + food, 356, y + 30, 9, sub);
+          T(label, 56, y + 14, 14, accent);
+          segs.forEach(s => {
+            const w = total * s[0] / 100;
+            ctx.fillStyle = s[1]; ctx.fillRect(x, y, w, 26);
+            ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 26);
+            if (w > 34) T(s[2] + s[0] + '%', x + w / 2, y + 13, 10, ink);
+            x += w;
+          });
         }
-        band2(30, 'x', 18, 35, 25, 10);
-        band2(74, 'y', 8, 65, 12, 5);
-        band2(118, 'z', 17, 50, 20, 8);
-        T('（金属／機械／化学／食料品の％）', 356, 168, 9, sub);
-        note('II・IIIのX〜Z、x〜zは京浜・瀬戸内・中京のいずれか');
+        band2(48, 'x', 18, 35, 25, 10);
+        band2(96, 'y', 8, 65, 12, 5);
+        band2(144, 'z', 17, 50, 20, 8);
+        T('左から金属・機械・化学・食料品・その他', W / 2, 192, 11, sub);
+        note('II・IIIのX〜Z、x〜zは京浜・瀬戸内・中京のいずれか（IIの表は問題文）');
         return true;
       }
       case 'R3B-syakai-3-3-1':
@@ -9464,7 +9583,9 @@ return false;
         note('EはACとDBの交点、Fは辺BC上の点（模式図）');
         return true;
       }
-      case 'H31A-suugaku-2-2': { // square ABCD, E on diagonal AC (AE>EC), square DEFG, EF crosses DC
+      case 'H31A-suugaku-2-2-1':
+      case 'H31A-suugaku-2-2-2':
+      case 'H31A-suugaku-2-2-3': { // square ABCD, E on diagonal AC (AE>EC), square DEFG, EF crosses DC
         bg();
         const A = [105, 35], B = [105, 185], Cc = [255, 185], D = [255, 35];
         P([A, B, Cc, D], ink, 2.2, true);
