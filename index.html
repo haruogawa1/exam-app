@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.37 修正リスト対応</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.38 複合問題分割</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -2035,6 +2035,7 @@
         }
         return out;
       }
+      s = s.replace(/_\{(\d+)\}/g, '$1').replace(/_(\d)/g, '$1');
       s = conv(s);
       s = s.replace(/[()]/g, '');
       return s;
@@ -9239,6 +9240,8 @@ return false;
         note('グラフの形は自分で考える（軸のみ）');
         return true;
       }
+            case 'R2B-rika-3-3-1':
+      case 'R2B-rika-3-3-2':
       case 'R2B-rika-3-3': { // electrolysis of copper chloride solution
         bg();
         // battery
@@ -9675,6 +9678,8 @@ return false;
 
       // ================= 理科 A =================
       case 'H31A-rika-4-1':
+            case 'H31A-rika-4-3-1':
+      case 'H31A-rika-4-3-2':
       case 'H31A-rika-4-3': { // Fig.1 apparatus (BC+magnet left, ends A/D right, rod PQ right of E) + circuit connections
         bg();
         T('左', 20, 14, 13, sub); T('右', 420, 14, 13, sub);
@@ -9838,6 +9843,9 @@ return false;
         note('A、B、Cは円Oの周上の点（模式図）');
         return true;
       }
+            case 'H31B-suugaku-2-2-1':
+      case 'H31B-suugaku-2-2-2':
+      case 'H31B-suugaku-2-2-3':
       case 'H31B-suugaku-2-2': { // books borrowed: frequency per number of books (given data, 30 students)
         bg();
         T('借りた本の冊数と人数（合計30人）', W / 2, 14, 12, ink);
@@ -11694,6 +11702,8 @@ return false;
         note('図1：透明半球を真横から見た図（点アは冬至の南中位置）');
         return true;
       }
+            case 'H29B-rika-6-2-1':
+      case 'H29B-rika-6-2-2':
       case 'H29B-rika-6-2': { // 方眼紙上の5人の自宅と聞こえ始めた時刻（Sは描かない）
         bg();
         const x0 = 92, yb = 210, S = 7.9, X = v => x0 + v * S, Y = v => yb - v * S;
@@ -12452,6 +12462,8 @@ return false;
         return true;
       }
       case 'H28B-suugaku-2-6-1':
+            case 'H28B-suugaku-2-6-2-1':
+      case 'H28B-suugaku-2-6-2-2':
       case 'H28B-suugaku-2-6-2': { // x-y axes for the trip (graph itself is the task): home -> park 500m -> grandma 1500m
         bg();
         const X = v => 64 + v * 13.4, Y = v => 196 - v * 0.104;
@@ -13063,6 +13075,8 @@ return false;
       }
 
       // ================= 数学 B =================
+            case 'H27B-suugaku-2-2-1-1':
+      case 'H27B-suugaku-2-2-1-2':
       case 'H27B-suugaku-2-2-1':
       case 'H27B-suugaku-2-2-2': { // right isosceles triangle ABC, AB=AC, angle A=90, BD and CE perpendicular to line DE
         bg();
