@@ -101,7 +101,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg sm:text-xl font-bold tracking-tight">高校入試過去問 演習＆傾向分析</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.38 複合問題分割</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold bg-white/20 text-white rounded-full border border-white/30 tracking-wider">v4.9.39 メモ欄マス目</span>
           </div>
           <p class="text-[11px] text-indigo-200 hidden sm:block">Googleスプレッドシート連携・スマート復習・問題一覧対応</p>
         </div>
@@ -2054,6 +2054,7 @@
     let boardView = { scale: 1, ox: 1, oy: 1 };
     let boardPointers = new Map();
     let boardPinch = null;
+    let boardLayer = null;
 
     function toggleBoard() {
       const panel = document.getElementById('board-panel');
@@ -2183,29 +2184,55 @@
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.fillStyle = '#f1f5f9';
+      ctx.fillStyle = '#e2e8f0';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       const s = boardView.scale;
       const tileX = (1 - boardView.ox) * s * canvas.width;
       const tileY = (1 - boardView.oy) * s * canvas.height;
+      const worldX = (0 - boardView.ox) * s * canvas.width;
+      const worldY = (0 - boardView.oy) * s * canvas.height;
+      const worldW = BOARD_WORLD * s * canvas.width;
+      const worldH = BOARD_WORLD * s * canvas.height;
+      // 100%の外側（仮想ボード全体）にもマス目を描く
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(worldX, worldY, worldW, worldH);
+      const gridStep = 28 * s * canvas.width / 400;
+      const drawGrid = (x0, y0, w, h, color) => {
+        if (gridStep <= 6) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, y0, w, h);
+        ctx.clip();
+        ctx.strokeStyle = color; ctx.lineWidth = 1;
+        ctx.beginPath();
+        const startX = tileX - Math.ceil((tileX - x0) / gridStep) * gridStep;
+        const startY = tileY - Math.ceil((tileY - y0) / gridStep) * gridStep;
+        for (let gx = startX; gx <= x0 + w; gx += gridStep) { ctx.moveTo(gx, y0); ctx.lineTo(gx, y0 + h); }
+        for (let gy = startY; gy <= y0 + h; gy += gridStep) { ctx.moveTo(x0, gy); ctx.lineTo(x0 + w, gy); }
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawGrid(worldX, worldY, worldW, worldH, '#d7e0ec');
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(tileX, tileY, s * canvas.width, s * canvas.height);
-      ctx.strokeStyle = '#eef2f7'; ctx.lineWidth = 1;
-      const gridStep = 28 * s * canvas.width / 400;
-      if (gridStep > 6) {
-        ctx.beginPath();
-        for (let gx = tileX % gridStep; gx < canvas.width; gx += gridStep) { ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); }
-        for (let gy = tileY % gridStep; gy < canvas.height; gy += gridStep) { ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); }
-        ctx.stroke();
-      }
+      drawGrid(tileX, tileY, s * canvas.width, s * canvas.height, '#e8eef6');
       ctx.strokeStyle = '#a5b4fc'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
       ctx.strokeRect(tileX, tileY, s * canvas.width, s * canvas.height);
       ctx.setLineDash([]);
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
-      ctx.strokeRect((0 - boardView.ox) * s * canvas.width, (0 - boardView.oy) * s * canvas.height,
-                     BOARD_WORLD * s * canvas.width, BOARD_WORLD * s * canvas.height);
-      for (const st of boardStrokes) drawBoardStroke(ctx, canvas, st);
-      if (boardCurrent) drawBoardStroke(ctx, canvas, boardCurrent);
+      ctx.strokeRect(worldX, worldY, worldW, worldH);
+      // 筆跡は別レイヤーに描く。消しゴム（destination-out）は筆跡だけを消し、
+      // 背景のマス目は消えない
+      if (!boardLayer) boardLayer = document.createElement('canvas');
+      if (boardLayer.width !== canvas.width || boardLayer.height !== canvas.height) {
+        boardLayer.width = canvas.width;
+        boardLayer.height = canvas.height;
+      }
+      const lctx = boardLayer.getContext('2d');
+      lctx.clearRect(0, 0, boardLayer.width, boardLayer.height);
+      for (const st of boardStrokes) drawBoardStroke(lctx, canvas, st);
+      if (boardCurrent) drawBoardStroke(lctx, canvas, boardCurrent);
+      ctx.drawImage(boardLayer, 0, 0);
     }
 
     function drawBoardStroke(ctx, canvas, st) {
